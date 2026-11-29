@@ -44,6 +44,14 @@
     {"id": "ip-is-not-a-short-label",
      "nodes": [{"name": "10", "hostname": "10", "address": "10"}],
      "devices": [{"id": 6, "hostname": "10.0.0.5", "description": "ip"}],
-     "expect": {"10": {"state": "unmatched"}}}
+     "expect": {"10": {"state": "unmatched"}}},
+    {"id": "node-has-fqdn",
+     "nodes": [{"name": "cn01", "hostname": "cn01.example.org", "address": "10.0.0.10"}],
+     "devices": [{"id": 11, "hostname": "cn01", "description": "short device"}],
+     "expect": {"cn01": {"state": "proposed", "device": 11, "tier": 4}}},
+    {"id": "node-ip-is-not-a-short-label",
+     "nodes": [{"name": "ipnode", "hostname": "10.0.0.5", "address": "10.0.0.5"}],
+     "devices": [{"id": 12, "hostname": "10", "description": "short numeric"}],
+     "expect": {"ipnode": {"state": "unmatched"}}}
   ]
 }
