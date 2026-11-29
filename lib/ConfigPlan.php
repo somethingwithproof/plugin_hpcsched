@@ -74,6 +74,7 @@ final readonly class ConfigPlan {
 				'slurm_conf'           => $c['input']->slurmConf,
 				'rest_url'             => $c['input']->restUrl,
 				'rest_user'            => $c['input']->restUser,
+				'token_file'           => $c['input']->tokenFile,
 				'collect_reservations' => $c['input']->reservations,
 				'collect_shares'       => $c['input']->shares,
 			], $this->clusterChanges),

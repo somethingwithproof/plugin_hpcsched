@@ -85,7 +85,8 @@ final class MaintSynchronizer {
 
 			// Index active maintenance reservations by node name.
 			/** @var array<string, array{name: string, start: int, end: int}> $reservedNodes */
-			$reservedNodes = [];
+			$reservedNodes         = [];
+			$incompleteReservation = false;
 
 			foreach ($reservations as $res) {
 				if (!self::isMaintReservation($res['flags'])) {
@@ -96,14 +97,35 @@ final class MaintSynchronizer {
 					continue;
 				}
 
-				$start = $res['start_time'] > 0 ? $res['start_time'] : $now;
-				$end   = $res['end_time'] > $start ? $res['end_time'] : ($now + $this->drainHorizon);
+				if ($res['start_time'] > $now) {
+					continue;
+				}
 
-				foreach (HostList::expand($res['node_list']) as $nodeName) {
+				$start     = $res['start_time'] > 0 ? $res['start_time'] : $now;
+				$end       = $res['end_time'] > $start ? $res['end_time'] : ($now + $this->drainHorizon);
+				$expansion = HostList::expandChecked($res['node_list']);
+
+				if (!$expansion['complete']) {
+					$incompleteReservation = true;
+					$warnings[]            = sprintf(
+						'Cluster %s reservation %s hostlist expansion exceeded limit (%d) or was malformed; skipping maintenance changes for this cluster.',
+						$cluster->name,
+						$res['name'],
+						HostList::MAX_EXPANSION,
+					);
+
+					continue;
+				}
+
+				foreach ($expansion['nodes'] as $nodeName) {
 					if (!isset($reservedNodes[$nodeName]) || $end > $reservedNodes[$nodeName]['end']) {
 						$reservedNodes[$nodeName] = ['name' => $res['name'], 'start' => $start, 'end' => $end];
 					}
 				}
+			}
+
+			if ($incompleteReservation) {
+				continue;
 			}
 
 			$activeNodes  = [];
@@ -112,13 +134,7 @@ final class MaintSynchronizer {
 			foreach ($nodes as $node) {
 				$name                = $node['name'];
 				$presentNodes[$name] = true;
-				$hostId              = $this->resolveHostId($name, $savedMaps, $autoMatches);
-
-				if ($hostId < 1) {
-					continue;
-				}
-
-				$desired = $this->desiredWindow($node, $reservedNodes[$name] ?? null, $now);
+				$desired             = $this->desiredWindow($node, $reservedNodes[$name] ?? null, $now);
 
 				if ($desired === null) {
 					// Node returned IDLE/ALLOC/MIXED and has no active MAINT reservation.
@@ -140,6 +156,12 @@ final class MaintSynchronizer {
 					continue;
 				}
 
+				$hostId = $this->resolveHostId($name, $savedMaps, $autoMatches);
+
+				if ($hostId < 1) {
+					continue;
+				}
+
 				$activeNodes[$name] = true;
 
 				if (!isset($ownedLinks[$name])) {
@@ -155,8 +177,10 @@ final class MaintSynchronizer {
 					);
 				} else {
 					$link       = $ownedLinks[$name];
+					$hostMoved  = $link['host_id'] !== $hostId;
 					$needsRenew = $link['end_time'] < ($now + self::RENEW_MARGIN) && $desired['end'] > $link['end_time'];
-					$changed    = $link['reason_kind'] !== $desired['kind']
+					$changed    = $hostMoved
+						|| $link['reason_kind'] !== $desired['kind']
 						|| $link['source_ref'] !== $desired['ref']
 						|| abs($link['end_time'] - $desired['end']) > self::RENEW_MARGIN
 						|| $needsRenew;

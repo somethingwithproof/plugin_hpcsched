@@ -66,6 +66,15 @@ it('expands bounded Slurm hostlist expressions safely', function () {
 		->and(HostList::expand('c[01-03,07]'))->toBe(['c01', 'c02', 'c03', 'c07'])
 		->and(HostList::expand('gpu[1-2]-ib[0-1]'))->toBe(['gpu1-ib0', 'gpu1-ib1', 'gpu2-ib0', 'gpu2-ib1'])
 		->and(HostList::expand('huge[00001-99999]', 5))->toBe([]);
+
+	$exact    = HostList::expandChecked('n[1-10000]');
+	$overflow = HostList::expandChecked('n[1-10001]');
+	$multi    = HostList::expandChecked('n[1-3],n4', 3);
+
+	expect($exact['complete'])->toBeTrue()
+		->and(count($exact['nodes']))->toBe(HostList::MAX_EXPANSION)
+		->and($overflow['complete'])->toBeFalse()
+		->and($multi['complete'])->toBeFalse();
 });
 
 it('plans create, update, and removal of hpcsched-managed Maint windows without touching unowned schedules', function () {
@@ -223,4 +232,184 @@ it('replicates only remote-poller cluster metadata and strips token_file referen
 	expect($rows)->toHaveCount(1)
 		->and($rows[0]['token_file'])->toBe('')
 		->and($GLOBALS['__hpcsched_db_reads'][0])->toContain("'' AS token_file");
+
+	// Stale remote cluster pruning deletes removed rows without touching active rows.
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'information_schema.TABLES' => [['c' => 1]],
+	];
+	expect($repo->pruneStaleRemoteClusters([2, 3]))->toBeTrue()
+		->and($GLOBALS['__hpcsched_db_exec'][0]['sql'])->toContain('DELETE FROM plugin_hpcsched_cluster WHERE id NOT IN (?, ?)')
+		->and($GLOBALS['__hpcsched_db_exec'][0]['params'])->toBe([2, 3]);
+
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	expect($repo->pruneStaleRemoteClusters([]))->toBeTrue()
+		->and($GLOBALS['__hpcsched_db_exec'][0]['sql'])->toBe('DELETE FROM plugin_hpcsched_cluster');
+
+	// Verify hpcsched_replicate_out uses update mode with token_file excluded.
+	if (!function_exists('replicate_out_table')) {
+		/**
+		 * @param mixed                  $db_conn
+		 * @param list<array<mixed>>     $data
+		 * @param string                 $table
+		 * @param int                    $remote_poller_id
+		 * @param bool                   $truncate
+		 * @param mixed                  $exclude
+		 */
+		function replicate_out_table($db_conn, array &$data, string $table, int $remote_poller_id, bool $truncate = true, $exclude = false): void {
+			$GLOBALS['__hpcsched_replicate_calls'][] = [
+				'table'     => $table,
+				'poller_id' => $remote_poller_id,
+				'truncate'  => $truncate,
+				'exclude'   => $exclude,
+				'rows'      => $data,
+			];
+		}
+	}
+
+	$GLOBALS['__hpcsched_replicate_calls'] = [];
+	$GLOBALS['__hpcsched_db_rows']         = [
+		'FROM plugin_hpcsched_cluster WHERE poller_id = ?' => [[
+			'id'         => 2,
+			'name'       => 'remote-hpc',
+			'poller_id'  => 2,
+			'token_file' => '',
+		]],
+	];
+
+	hpcsched_replicate_out(['remote_poller_id' => 2, 'rcnn_id' => 'stub-conn']);
+
+	expect($GLOBALS['__hpcsched_replicate_calls'])->toHaveCount(1)
+		->and($GLOBALS['__hpcsched_replicate_calls'][0]['table'])->toBe('plugin_hpcsched_cluster')
+		->and($GLOBALS['__hpcsched_replicate_calls'][0]['truncate'])->toBeFalse()
+		->and($GLOBALS['__hpcsched_replicate_calls'][0]['exclude'])->toBe(['token_file']);
+});
+
+it('handles future reservations, ambiguous idle removals, host remapping, and incomplete hostlists safely', function () {
+	$now = 1800000000;
+
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_fail'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'information_schema.TABLES' => [['c' => 2]],
+		'FROM host'                 => [
+			['id' => 10, 'hostname' => 'n01.example.org', 'description' => 'old host'],
+			['id' => 20, 'hostname' => 'n01-new.example.org', 'description' => 'new host'],
+			// Ambiguous short-label match for n02 (two devices share short label n02).
+			['id' => 21, 'hostname' => 'n02.a.example.org', 'description' => 'ambig a'],
+			['id' => 22, 'hostname' => 'n02.b.example.org', 'description' => 'ambig b'],
+			['id' => 30, 'hostname' => 'n03.example.org', 'description' => 'down node'],
+		],
+		'FROM plugin_hpcsched_cluster' => [[
+			'id'                   => 1,
+			'name'                 => 'prod',
+			'poller_id'            => 1,
+			'host_id'              => 100,
+			'admin_state'          => 'enabled',
+			'transport'            => 'commands',
+			'collect_interval'     => 60,
+			'slurm_conf'           => '',
+			'rest_url'             => '',
+			'rest_user'            => '',
+			'token_file'           => '',
+			'collect_reservations' => 1,
+			'collect_shares'       => 1,
+			'created_at'           => $now - 3600,
+			'updated_at'           => $now - 3600,
+		]],
+		'FROM plugin_hpcsched_node_map' => [
+			// Confirmed mapping moved from host 10 to host 20.
+			['node_name' => 'n01', 'host_id' => 20, 'match_state' => NodeMatchState::Confirmed->value, 'match_tier' => 1, 'source' => 'manual'],
+		],
+		'FROM plugin_hpcsched_node ' => [
+			['name' => 'n01', 'hostname' => 'n01', 'address' => '10.0.0.1', 'state' => 'down', 'raw_state' => 'DOWN', 'reason' => 'dimm'],
+			['name' => 'n02', 'hostname' => 'n02', 'address' => '10.0.0.2', 'state' => 'idle', 'raw_state' => 'IDLE', 'reason' => ''],
+			['name' => 'n03', 'hostname' => 'n03', 'address' => '10.0.0.3', 'state' => 'down', 'raw_state' => 'DOWN', 'reason' => 'fan'],
+		],
+		'FROM plugin_hpcsched_reservation' => [[
+			// Future reservation must NOT override current DOWN maintenance on n03.
+			'name'       => 'future-maint',
+			'start_time' => $now + 5000,
+			'end_time'   => $now + 8000,
+			'node_list'  => 'n03',
+			'flags'      => 'MAINT,SPEC_NODES',
+		]],
+		'FROM plugin_hpcsched_maint_link' => [
+			['node_name' => 'n01', 'host_id' => 10, 'schedule_id' => 601, 'reason_kind' => 'down', 'source_ref' => 'slurm:down', 'start_time' => $now - 100, 'end_time' => $now + 3500],
+			['node_name' => 'n02', 'host_id' => 21, 'schedule_id' => 602, 'reason_kind' => 'drain', 'source_ref' => 'slurm:drain', 'start_time' => $now - 600, 'end_time' => $now + 3000],
+		],
+	];
+
+	$sync = new MaintSynchronizer(
+		new ClusterRepository(false, new FixedClock($now)),
+		new NodeMapRepository(false, new FixedClock($now)),
+		new MaintRepository(false, new FixedClock($now)),
+		new NodeMatcher(),
+		new FixedClock($now),
+	);
+
+	$plan   = $sync->plan();
+	$byNode = [];
+
+	foreach ($plan->actions as $action) {
+		$byNode[$action->nodeName] = $action;
+	}
+
+	expect(array_keys($byNode))->toEqualCanonicalizing(['n01', 'n02', 'n03'])
+		->and($byNode['n01']->operation)->toBe('update')
+		->and($byNode['n01']->hostId)->toBe(20)
+		->and($byNode['n02']->operation)->toBe('remove')
+		->and($byNode['n02']->hostId)->toBe(21)
+		->and($byNode['n02']->scheduleId)->toBe(602)
+		->and($byNode['n03']->operation)->toBe('create')
+		->and($byNode['n03']->reasonKind)->toBe('down')
+		->and($byNode['n03']->startTime)->toBe($now);
+
+	// Apply moves plugin_maint_hosts.host and plugin_hpcsched_maint_link.host_id atomically.
+	$applied = $sync->apply();
+	$sqls    = implode("\n", array_column($GLOBALS['__hpcsched_db_exec'], 'sql'));
+	expect($applied['errors'])->toBe([])
+		->and($sqls)->toContain('UPDATE plugin_maint_hosts SET host = ? WHERE type = 1 AND schedule = ?')
+		->and($sqls)->toContain('UPDATE plugin_hpcsched_maint_link SET host_id = ?');
+
+	// Incomplete hostlist expansion (> 10000 nodes) skips changes for that cluster and emits warning.
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_reservation'] = [[
+		'name'       => 'huge-maint',
+		'start_time' => $now - 60,
+		'end_time'   => $now + 3600,
+		'node_list'  => 'n[1-10001]',
+		'flags'      => 'MAINT,SPEC_NODES',
+	]];
+
+	$incompletePlan = $sync->plan();
+	expect($incompletePlan->actions)->toBe([])
+		->and($incompletePlan->warnings)->not->toBeEmpty();
+});
+
+it('rolls back MaintRepository create and remove operations atomically on partial failure', function () {
+	$clock  = new FixedClock(1800000000);
+	$repo   = new MaintRepository(false, $clock);
+	$action = new Somethingwithproof\Hpcsched\MaintAction('create', 1, 'n01', 10, 'down', 'slurm:down', 1800000000, 1800003600, 500);
+
+	// Create failure at ownership link insert must roll back and return 0.
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_fail'] = ['INSERT INTO plugin_hpcsched_maint_link'];
+
+	expect($repo->createSchedule($action, 'hpcsched:1:n01 (down)'))->toBe(0);
+	$createSqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
+	expect($createSqls)->toContain('BEGIN')
+		->and($createSqls)->toContain('ROLLBACK')
+		->and($createSqls)->not->toContain('COMMIT');
+
+	// Remove failure at plugin_maint_hosts must roll back and NOT delete ownership link.
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_fail'] = ['DELETE FROM plugin_maint_hosts'];
+
+	expect($repo->removeSchedule($action))->toBeFalse();
+	$removeSqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
+	expect($removeSqls)->toContain('BEGIN')
+		->and($removeSqls)->toContain('ROLLBACK')
+		->and(implode("\n", $removeSqls))->not->toContain('DELETE FROM plugin_hpcsched_maint_link');
+
+	$GLOBALS['__hpcsched_db_fail'] = [];
 });

@@ -101,7 +101,7 @@ function match_nodes(array $nodes, array $devices): array {
 			TIER_HOSTNAME    => $byHost[$host] ?? [],
 			TIER_ADDRESS     => $byHost[$addr] ?? [],
 			TIER_DESCRIPTION => array_merge($byDesc[norm($name)] ?? [], $byDesc[$host] ?? []),
-			TIER_SHORT       => (!is_ip($host) && strpos($host, '.') === false) ? ($byShort[$host] ?? []) : [],
+			TIER_SHORT       => is_ip($host) ? [] : array_merge($byShort[explode('.', $host, 2)[0]] ?? [], $byHost[explode('.', $host, 2)[0]] ?? []),
 		];
 		$cand[$name] = ['state' => 'unmatched', 'device' => null, 'tier' => null];
 		foreach ($tiers as $t => $ids) {

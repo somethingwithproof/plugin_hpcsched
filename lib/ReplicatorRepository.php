@@ -53,4 +53,40 @@ final class ReplicatorRepository {
 
 		return $rows;
 	}
+
+	/**
+	 * Remove cluster rows on a remote collector that are no longer assigned to
+	 * that poller, without touching the local token_file of active rows.
+	 *
+	 * @param list<int> $activeIds cluster IDs currently assigned to the remote poller
+	 * @return bool
+	 */
+	public function pruneStaleRemoteClusters(array $activeIds): bool {
+		$tableCount = Row::count(db_fetch_cell_prepared(
+			"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_hpcsched_cluster'",
+			[],
+			'',
+			true,
+			$this->connection,
+		));
+
+		if ($tableCount < 1) {
+			return true;
+		}
+
+		$ids = array_values(array_unique(array_filter($activeIds, static fn (int $id): bool => $id > 0)));
+
+		if ($ids === []) {
+			return db_execute_prepared('DELETE FROM plugin_hpcsched_cluster', [], true, $this->connection) !== false;
+		}
+
+		$placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+		return db_execute_prepared(
+			"DELETE FROM plugin_hpcsched_cluster WHERE id NOT IN ($placeholders)",
+			$ids,
+			true,
+			$this->connection,
+		) !== false;
+	}
 }

@@ -86,52 +86,83 @@ final class MaintRepository {
 	}
 
 	/**
+	 * Count hpcsched-owned Maint schedule links belonging to the given clusters.
+	 *
+	 * @param list<int> $clusterIds
+	 * @return int
+	 */
+	public function totalLinksForClusters(array $clusterIds): int {
+		$ids = array_values(array_unique(array_filter($clusterIds, static fn (int $id): bool => $id > 0)));
+
+		if ($ids === []) {
+			return 0;
+		}
+
+		$placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+		return Row::count(db_fetch_cell_prepared(
+			"SELECT COUNT(*) FROM plugin_hpcsched_maint_link WHERE cluster_id IN ($placeholders)",
+			$ids,
+			'',
+			true,
+			$this->connection,
+		));
+	}
+
+	/**
 	 * Create a one-time Maint schedule, attach the host, and record ownership
-	 * in plugin_hpcsched_maint_link.
+	 * in plugin_hpcsched_maint_link atomically.
+	 *
+	 * @param MaintAction $action
+	 * @param string      $scheduleName
+	 * @return int
 	 */
 	public function createSchedule(MaintAction $action, string $scheduleName): int {
+		if (!db_begin_transaction($this->connection)) {
+			return 0;
+		}
+
 		$ok = db_execute_prepared(
 			"INSERT INTO plugin_maint_schedules (enabled, name, mtype, stime, etime, minterval) VALUES ('on', ?, 1, ?, ?, 0)",
 			[substr($scheduleName, 0, 128), $action->startTime, $action->endTime],
 			true,
 			$this->connection,
-		);
+		) !== false;
 
-		if ($ok === false) {
-			return 0;
+		$scheduleId = $ok ? (int) db_fetch_insert_id($this->connection) : 0;
+		$ok         = $ok && $scheduleId >= 1;
+
+		if ($ok) {
+			$ok = db_execute_prepared(
+				'INSERT INTO plugin_maint_hosts (type, host, schedule) VALUES (1, ?, ?)',
+				[$action->hostId, $scheduleId],
+				true,
+				$this->connection,
+			) !== false;
 		}
 
-		$scheduleId = (int) db_fetch_insert_id($this->connection);
-
-		if ($scheduleId < 1) {
-			return 0;
+		if ($ok) {
+			$ok = db_execute_prepared(
+				'INSERT INTO plugin_hpcsched_maint_link (cluster_id, node_name, host_id, schedule_id, reason_kind, source_ref, start_time, end_time, synced_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), schedule_id = VALUES(schedule_id), reason_kind = VALUES(reason_kind), source_ref = VALUES(source_ref), start_time = VALUES(start_time), end_time = VALUES(end_time), synced_at = VALUES(synced_at)',
+				[$action->clusterId, $action->nodeName, $action->hostId, $scheduleId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now()],
+				true,
+				$this->connection,
+			) !== false;
 		}
 
-		$linked = db_execute_prepared(
-			'INSERT INTO plugin_maint_hosts (type, host, schedule) VALUES (1, ?, ?)',
-			[$action->hostId, $scheduleId],
-			true,
-			$this->connection,
-		);
-
-		if ($linked === false) {
-			return 0;
+		if ($ok && db_commit_transaction($this->connection)) {
+			return $scheduleId;
 		}
 
-		db_execute_prepared(
-			'INSERT INTO plugin_hpcsched_maint_link (cluster_id, node_name, host_id, schedule_id, reason_kind, source_ref, start_time, end_time, synced_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), schedule_id = VALUES(schedule_id), reason_kind = VALUES(reason_kind), source_ref = VALUES(source_ref), start_time = VALUES(start_time), end_time = VALUES(end_time), synced_at = VALUES(synced_at)',
-			[$action->clusterId, $action->nodeName, $action->hostId, $scheduleId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now()],
-			true,
-			$this->connection,
-		);
+		db_rollback_transaction($this->connection);
 
-		return $scheduleId;
+		return 0;
 	}
 
 	/**
-	 * Update schedule.
+	 * Update schedule window, host attachment, and ownership metadata atomically.
 	 *
 	 * @param MaintAction $action
 	 * @return bool
@@ -141,39 +172,91 @@ final class MaintRepository {
 			return false;
 		}
 
+		if (!db_begin_transaction($this->connection)) {
+			return false;
+		}
+
 		$ok = db_execute_prepared(
 			'UPDATE plugin_maint_schedules SET stime = ?, etime = ? WHERE id = ?',
 			[$action->startTime, $action->endTime, $action->scheduleId],
 			true,
 			$this->connection,
-		);
+		) !== false;
 
-		if ($ok === false) {
-			return false;
+		if ($ok) {
+			$ok = db_execute_prepared(
+				'UPDATE plugin_maint_hosts SET host = ? WHERE type = 1 AND schedule = ?',
+				[$action->hostId, $action->scheduleId],
+				true,
+				$this->connection,
+			) !== false;
 		}
 
-		return db_execute_prepared(
-			'UPDATE plugin_hpcsched_maint_link SET reason_kind = ?, source_ref = ?, start_time = ?, end_time = ?, synced_at = ? WHERE cluster_id = ? AND node_name = ?',
-			[$action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now(), $action->clusterId, $action->nodeName],
-			true,
-			$this->connection,
-		) !== false;
+		if ($ok) {
+			$ok = db_execute_prepared(
+				'UPDATE plugin_hpcsched_maint_link SET host_id = ?, reason_kind = ?, source_ref = ?, start_time = ?, end_time = ?, synced_at = ? WHERE cluster_id = ? AND node_name = ?',
+				[$action->hostId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now(), $action->clusterId, $action->nodeName],
+				true,
+				$this->connection,
+			) !== false;
+		}
+
+		if ($ok && db_commit_transaction($this->connection)) {
+			return true;
+		}
+
+		db_rollback_transaction($this->connection);
+
+		return false;
 	}
 
 	/**
-	 * Safely remove ONLY a plugin-owned Maint schedule and its link row.
+	 * Safely remove ONLY a plugin-owned Maint schedule and its link row atomically,
+	 * retaining the ownership link if Maint cleanup fails.
+	 *
+	 * @param MaintAction $action
+	 * @return bool
 	 */
 	public function removeSchedule(MaintAction $action): bool {
-		if ($action->scheduleId > 0) {
-			db_execute_prepared('DELETE FROM plugin_maint_hosts WHERE type = 1 AND host = ? AND schedule = ?', [$action->hostId, $action->scheduleId], true, $this->connection);
-			db_execute_prepared('DELETE FROM plugin_maint_schedules WHERE id = ?', [$action->scheduleId], true, $this->connection);
+		if (!db_begin_transaction($this->connection)) {
+			return false;
 		}
 
-		return db_execute_prepared(
-			'DELETE FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ?',
-			[$action->clusterId, $action->nodeName],
-			true,
-			$this->connection,
-		) !== false;
+		$ok = true;
+
+		if ($action->scheduleId > 0) {
+			$ok = db_execute_prepared(
+				'DELETE FROM plugin_maint_hosts WHERE type = 1 AND host = ? AND schedule = ?',
+				[$action->hostId, $action->scheduleId],
+				true,
+				$this->connection,
+			) !== false;
+
+			if ($ok) {
+				$ok = db_execute_prepared(
+					'DELETE FROM plugin_maint_schedules WHERE id = ?',
+					[$action->scheduleId],
+					true,
+					$this->connection,
+				) !== false;
+			}
+		}
+
+		if ($ok) {
+			$ok = db_execute_prepared(
+				'DELETE FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ?',
+				[$action->clusterId, $action->nodeName],
+				true,
+				$this->connection,
+			) !== false;
+		}
+
+		if ($ok && db_commit_transaction($this->connection)) {
+			return true;
+		}
+
+		db_rollback_transaction($this->connection);
+
+		return false;
 	}
 }

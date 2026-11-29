@@ -105,9 +105,10 @@ final class AbilitiesProvider {
 			],
 			'annotations' => self::ANNOTATIONS,
 			'permission'  => $permission,
-			'execute'     => function (): array {
-				$report = $this->evaluator->evaluate();
-				$items  = [];
+			'execute'     => function (int $userId): array {
+				$allowed = fn (Cluster $cluster): bool => ($this->clusterAllowed)($userId, $cluster);
+				$report  = $this->evaluator->evaluate($allowed);
+				$items   = [];
 
 				foreach (array_slice($report['clusters'], 0, 256) as $row) {
 					$items[] = [
@@ -227,8 +228,9 @@ final class AbilitiesProvider {
 			],
 			'annotations' => self::ANNOTATIONS,
 			'permission'  => $permission,
-			'execute'     => function (): array {
-				$report = $this->evaluator->evaluate();
+			'execute'     => function (int $userId): array {
+				$allowed = fn (Cluster $cluster): bool => ($this->clusterAllowed)($userId, $cluster);
+				$report  = $this->evaluator->evaluate($allowed);
 
 				return [
 					'status'          => $report['status'],

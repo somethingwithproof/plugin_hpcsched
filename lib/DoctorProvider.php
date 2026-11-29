@@ -75,7 +75,7 @@ final class DoctorProvider {
 					],
 					'cluster_freshness' => [
 						'label'   => 'Cluster Freshness',
-						'value'   => sprintf('%d stale, %d failed', $summary['stale_clusters'], $summary['failed_clusters']),
+						'value'   => sprintf('%d stale, %d never polled, %d failed', $summary['stale_clusters'], $summary['never_polled_clusters'], $summary['failed_clusters']),
 						'private' => false,
 					],
 					'maint_sync' => [
@@ -126,20 +126,29 @@ final class DoctorProvider {
 			'remediation' => $report['schema_current'] ? '' : 'Re-run plugin upgrade to bring plugin_hpcsched tables to the current schema version.',
 		];
 
-		$freshStatus = $summary['failed_clusters'] > 0 ? 'fail' : ($summary['stale_clusters'] > 0 ? 'warn' : 'ok');
-		$checks[]    = [
+		$neverPolled  = $summary['never_polled_clusters'];
+		$freshStatus  = $summary['failed_clusters'] > 0
+			? 'fail'
+			: (($summary['stale_clusters'] > 0 || $neverPolled > 0) ? 'warn' : 'ok');
+		$freshMessage = $summary['failed_clusters'] > 0
+			? sprintf('%d clusters failed their last reader run', $summary['failed_clusters'])
+			: ($summary['stale_clusters'] > 0 && $neverPolled > 0
+				? sprintf('%d clusters have stale scheduler snapshots and %d have no snapshots yet', $summary['stale_clusters'], $neverPolled)
+				: ($summary['stale_clusters'] > 0
+					? sprintf('%d clusters have stale scheduler snapshots', $summary['stale_clusters'])
+					: ($neverPolled > 0
+						? sprintf('%d enabled clusters have no scheduler snapshots yet', $neverPolled)
+						: 'All enabled clusters have current scheduler snapshots')));
+
+		$checks[] = [
 			'id'          => 'hpcsched.cluster_freshness',
 			'plugin'      => 'hpcsched',
 			'category'    => 'hpcsched',
 			'title'       => 'HPC Scheduler cluster freshness',
 			'status'      => $freshStatus,
-			'message'     => $summary['failed_clusters'] > 0
-				? sprintf('%d clusters failed their last reader run', $summary['failed_clusters'])
-				: ($summary['stale_clusters'] > 0
-					? sprintf('%d clusters have stale scheduler snapshots', $summary['stale_clusters'])
-					: 'All enabled clusters have current scheduler snapshots'),
-			'details'     => sprintf('Enabled: %d, Stale: %d, Failed: %d.', $summary['enabled_clusters'], $summary['stale_clusters'], $summary['failed_clusters']),
-			'remediation' => $freshStatus === 'ok' ? '' : 'Verify poller_hpcsched.php execution and Slurm transport reachability for stale or failed clusters.',
+			'message'     => $freshMessage,
+			'details'     => sprintf('Enabled: %d, Stale: %d, Never polled: %d, Failed: %d.', $summary['enabled_clusters'], $summary['stale_clusters'], $neverPolled, $summary['failed_clusters']),
+			'remediation' => $freshStatus === 'ok' ? '' : 'Verify poller_hpcsched.php execution and Slurm transport reachability for stale, unpolled, or failed clusters.',
 		];
 
 		$badTokens = 0;
@@ -147,7 +156,11 @@ final class DoctorProvider {
 		foreach ($report['clusters'] as $row) {
 			$state = Row::string($row, 'token_state');
 
-			if (Row::string($row, 'transport') === Transport::Rest->value && $state !== TokenState::None->value && $state !== TokenState::Ok->value) {
+			if (Row::string($row, 'transport') === Transport::Rest->value && (
+				($state !== TokenState::None->value && $state !== TokenState::Ok->value)
+				|| ($row['token_expired'] ?? false) === true
+				|| ($row['token_expiring'] ?? false) === true
+			)) {
 				$badTokens++;
 			}
 		}

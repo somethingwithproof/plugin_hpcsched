@@ -658,10 +658,26 @@ function hpcsched_replicate_out($data) {
 		return $data;
 	}
 
-	$rows = (new \Somethingwithproof\Hpcsched\ReplicatorRepository(false))->clustersForPoller($remote_poller_id);
+	$rows       = (new \Somethingwithproof\Hpcsched\ReplicatorRepository(false))->clustersForPoller($remote_poller_id);
+	$active_ids = array();
+
+	foreach ($rows as $row) {
+		if (isset($row['id']) && is_numeric($row['id']) && (int) $row['id'] > 0) {
+			$active_ids[] = (int) $row['id'];
+		}
+	}
+
+	// Prune clusters removed or reassigned from this poller before upserting so
+	// update mode preserves each remote collector's local token_file while
+	// preventing stale rows or unique-name collisions.
+	if ($rcnn_id instanceof \PDO) {
+		(new \Somethingwithproof\Hpcsched\ReplicatorRepository($rcnn_id))->pruneStaleRemoteClusters($active_ids);
+	}
+
+	$excluded = array('token_file');
 
 	// @phpstan-ignore argument.type
-	replicate_out_table($rcnn_id, $rows, 'plugin_hpcsched_cluster', $remote_poller_id);
+	replicate_out_table($rcnn_id, $rows, 'plugin_hpcsched_cluster', $remote_poller_id, false, $excluded);
 
 	return $data;
 }
@@ -748,8 +764,12 @@ function hpcsched_user_view_allowed(int $userId): bool {
  * @return bool
  */
 function hpcsched_user_cluster_allowed(int $userId, \Somethingwithproof\Hpcsched\Cluster $cluster): bool {
+	if ($userId < 1 || !hpcsched_user_view_allowed($userId)) {
+		return false;
+	}
+
 	if ($cluster->hostId < 1) {
-		return hpcsched_user_view_allowed($userId);
+		return true;
 	}
 
 	if (function_exists('is_device_allowed')) {
@@ -850,6 +870,9 @@ function hpcsched_api_register_resources($resources = array()) {
 		hpcsched_health_evaluator(),
 		static function (int $userId): bool {
 			return hpcsched_user_view_allowed($userId);
+		},
+		static function (int $userId, \Somethingwithproof\Hpcsched\Cluster $cluster): bool {
+			return hpcsched_user_cluster_allowed($userId, $cluster);
 		},
 	);
 

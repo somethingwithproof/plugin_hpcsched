@@ -188,6 +188,10 @@ final class ConfigService {
 			}
 		}
 
+		$effectiveRestHosts = isset($settingsChanges['hpcsched_rest_hosts'])
+			? Settings::hosts($settingsChanges['hpcsched_rest_hosts'])
+			: $current->restHosts;
+
 		$existingByName = [];
 
 		foreach ($this->clusters->all() as $existing) {
@@ -229,14 +233,17 @@ final class ConfigService {
 
 					$seen[$name] = true;
 					$transport   = is_string($item['transport'] ?? null) ? Transport::tryFrom($item['transport']) : null;
-					$state       = is_string($item['admin_state'] ?? null) ? AdminState::tryFrom($item['admin_state']) : AdminState::Enabled;
-					$pollerId    = is_int($item['poller_id'] ?? null) ? $item['poller_id'] : 1;
-					$interval    = is_int($item['collect_interval'] ?? null) ? $item['collect_interval'] : Cluster::DEFAULT_INTERVAL;
 
 					if ($transport === null) {
 						$errors[] = sprintf('clusters[%d] (%s): invalid transport', $i, $name);
 
 						continue;
+					}
+
+					if (array_key_exists('admin_state', $item)) {
+						$state = is_string($item['admin_state']) ? AdminState::tryFrom($item['admin_state']) : null;
+					} else {
+						$state = AdminState::Enabled;
 					}
 
 					if ($state === null) {
@@ -245,15 +252,52 @@ final class ConfigService {
 						continue;
 					}
 
+					if (array_key_exists('poller_id', $item)) {
+						if (!is_int($item['poller_id'])) {
+							$errors[] = sprintf('clusters[%d] (%s): poller_id must be an integer', $i, $name);
+
+							continue;
+						}
+
+						$pollerId = $item['poller_id'];
+					} else {
+						$pollerId = 1;
+					}
+
 					if ($pollerId < 1) {
 						$errors[] = sprintf('clusters[%d] (%s): poller_id must be >= 1', $i, $name);
 
 						continue;
 					}
 
+					if (array_key_exists('collect_interval', $item)) {
+						if (!is_int($item['collect_interval'])) {
+							$errors[] = sprintf('clusters[%d] (%s): collect_interval must be an integer', $i, $name);
+
+							continue;
+						}
+
+						$interval = $item['collect_interval'];
+					} else {
+						$interval = Cluster::DEFAULT_INTERVAL;
+					}
+
 					if ($interval < Cluster::MIN_INTERVAL || $interval > Cluster::MAX_INTERVAL) {
 						$errors[] = sprintf('clusters[%d] (%s): collect_interval out of range (%d..%d)', $i, $name, Cluster::MIN_INTERVAL, Cluster::MAX_INTERVAL);
 
+						continue;
+					}
+
+					$badField = false;
+
+					foreach (['slurm_conf', 'rest_url', 'rest_user', 'token_file'] as $strField) {
+						if (array_key_exists($strField, $item) && !is_string($item[$strField])) {
+							$errors[] = sprintf('clusters[%d] (%s): %s must be a string', $i, $name, $strField);
+							$badField = true;
+						}
+					}
+
+					if ($badField) {
 						continue;
 					}
 
@@ -278,14 +322,55 @@ final class ConfigService {
 						continue;
 					}
 
-					if ($transport === Transport::Rest && $restUrl === '') {
-						$errors[] = sprintf('clusters[%d] (%s): rest transport requires rest_url', $i, $name);
+					if ($transport === Transport::Rest) {
+						if ($restUrl === '') {
+							$errors[] = sprintf('clusters[%d] (%s): rest transport requires rest_url', $i, $name);
 
-						continue;
+							continue;
+						}
+
+						try {
+							if (!Endpoint::parse($restUrl)->permittedBy($effectiveRestHosts)) {
+								$errors[] = sprintf('clusters[%d] (%s): rest_url host is not permitted by hpcsched_rest_hosts', $i, $name);
+
+								continue;
+							}
+						} catch (TransportError) {
+							$errors[] = sprintf('clusters[%d] (%s): invalid rest_url', $i, $name);
+
+							continue;
+						}
+
+						if ($restUser !== '' && preg_match('/^[A-Za-z0-9._-]{1,64}$/', $restUser) !== 1) {
+							$errors[] = sprintf('clusters[%d] (%s): invalid rest_user', $i, $name);
+
+							continue;
+						}
 					}
 
-					$reservations = is_bool($item['collect_reservations'] ?? null) ? $item['collect_reservations'] : false;
-					$shares       = is_bool($item['collect_shares'] ?? null) ? $item['collect_shares'] : false;
+					if (array_key_exists('collect_reservations', $item)) {
+						if (!is_bool($item['collect_reservations'])) {
+							$errors[] = sprintf('clusters[%d] (%s): collect_reservations must be a boolean', $i, $name);
+
+							continue;
+						}
+
+						$reservations = $item['collect_reservations'];
+					} else {
+						$reservations = false;
+					}
+
+					if (array_key_exists('collect_shares', $item)) {
+						if (!is_bool($item['collect_shares'])) {
+							$errors[] = sprintf('clusters[%d] (%s): collect_shares must be a boolean', $i, $name);
+
+							continue;
+						}
+
+						$shares = $item['collect_shares'];
+					} else {
+						$shares = false;
+					}
 
 					$input = ClusterInput::fromValidated(
 						id: $existing !== null ? $existing->id : 0,
@@ -406,6 +491,14 @@ final class ConfigService {
 			$errors[] = 'Setting hpcsched_prlimit must be empty or a valid absolute path';
 
 			return null;
+		}
+
+		if ($key === 'hpcsched_token_dirs') {
+			return implode(',', Settings::directories($value));
+		}
+
+		if ($key === 'hpcsched_rest_hosts') {
+			return implode(',', Settings::hosts($value));
 		}
 
 		return $value;

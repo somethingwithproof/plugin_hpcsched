@@ -80,28 +80,45 @@ final class ConfigXml {
 
 		self::checkDepth($root, 1, $maxDepth);
 
-		$lines = [];
-		$data  = ['schema_version' => self::parseInt($root->getAttribute('schema_version'), 'schema_version', $root->getLineNo())];
+		$lines        = [];
+		$data         = ['schema_version' => self::parseInt($root->getAttribute('schema_version'), 'schema_version', $root->getLineNo())];
+		$seenSettings = false;
+		$seenClusters = false;
 
 		foreach (self::elements($root) as $section) {
 			$name = $section->nodeName;
 
 			if ($name === 'settings') {
-				$settings = [];
+				if ($seenSettings) {
+					throw new ConfigException('Duplicate <settings> section', $section->getLineNo());
+				}
+
+				$seenSettings = true;
+				$settings     = [];
 
 				foreach (self::elements($section) as $el) {
 					if ($el->nodeName !== 'setting') {
 						throw new ConfigException('Expected <setting>', $el->getLineNo());
 					}
 
-					$key                       = $el->getAttribute('name');
-					$settings[$key]            = self::coerceScalar($el->textContent, $el->getAttribute('type'));
+					$key = $el->getAttribute('name');
+
+					if (array_key_exists($key, $settings)) {
+						throw new ConfigException(sprintf('Duplicate setting "%s"', $key), $el->getLineNo());
+					}
+
+					$settings[$key]            = self::coerceScalar($el->textContent, $el->getAttribute('type'), $el->getLineNo());
 					$lines['settings/' . $key] = $el->getLineNo();
 				}
 
 				$data['settings'] = $settings;
 			} elseif ($name === 'clusters') {
-				$clusters = [];
+				if ($seenClusters) {
+					throw new ConfigException('Duplicate <clusters> section', $section->getLineNo());
+				}
+
+				$seenClusters = true;
+				$clusters     = [];
 
 				foreach (self::elements($section) as $el) {
 					if ($el->nodeName !== 'cluster') {
@@ -117,7 +134,7 @@ final class ConfigXml {
 						if (in_array($attrName, ['poller_id', 'collect_interval'], true)) {
 							$entry[$attrName] = self::parseInt($val, $attrName, $el->getLineNo());
 						} elseif (in_array($attrName, ['collect_reservations', 'collect_shares'], true)) {
-							$entry[$attrName] = $val === 'true';
+							$entry[$attrName] = self::parseBool($val, $attrName, $el->getLineNo());
 						} else {
 							$entry[$attrName] = $val;
 						}
@@ -195,15 +212,37 @@ final class ConfigXml {
 	 *
 	 * @param string $raw
 	 * @param string $type
+	 * @param int    $line
 	 * @return bool|int|string
 	 * @throws ConfigException
 	 */
-	private static function coerceScalar(string $raw, string $type): bool|int|string {
+	private static function coerceScalar(string $raw, string $type, int $line = 0): bool|int|string {
 		return match ($type) {
-			'bool'  => $raw === 'true',
-			'int'   => preg_match('/^-?[0-9]{1,18}$/', $raw) === 1 ? (int) $raw : throw new ConfigException('Expected integer value'),
+			'bool'  => self::parseBool($raw, 'setting', $line),
+			'int'   => preg_match('/^-?[0-9]{1,18}$/', $raw) === 1 ? (int) $raw : throw new ConfigException('Expected integer value', $line > 0 ? $line : null),
 			default => $raw,
 		};
+	}
+
+	/**
+	 * Parse an XML boolean value ("true" or "false" only).
+	 *
+	 * @param string $raw
+	 * @param string $field
+	 * @param int    $line
+	 * @return bool
+	 * @throws ConfigException
+	 */
+	private static function parseBool(string $raw, string $field, int $line): bool {
+		if ($raw === 'true') {
+			return true;
+		}
+
+		if ($raw === 'false') {
+			return false;
+		}
+
+		throw new ConfigException(sprintf('Attribute "%s" must be "true" or "false"', $field), $line > 0 ? $line : null);
 	}
 
 	/**

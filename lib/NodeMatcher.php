@@ -117,8 +117,11 @@ final class NodeMatcher {
 
 					if ($tier3 !== []) {
 						$resolved = self::resolveTier(self::TIER_DESCRIPTION, $tier3);
-					} elseif (!str_contains($host, '.') && !self::isIp($host)) {
-						$tier4 = $byShort[$host] ?? [];
+					} elseif (!self::isIp($host)) {
+						$short  = str_contains($host, '.') ? explode('.', $host, 2)[0] : $host;
+						$shortA = $byShort[$short] ?? [];
+						$shortB = $byHost[$short] ?? [];
+						$tier4  = $shortA === [] ? $shortB : ($shortB === [] ? $shortA : array_values(array_unique(array_merge($shortA, $shortB))));
 
 						if ($tier4 !== []) {
 							$resolved = self::resolveTier(self::TIER_SHORT, $tier4);

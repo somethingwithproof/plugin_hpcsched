@@ -54,6 +54,10 @@ final class HealthEvaluator {
 	}
 
 	/**
+	 * Evaluate installation and cluster health, optionally scoped to clusters
+	 * permitted by $clusterAllowed.
+	 *
+	 * @param (\Closure(Cluster): bool)|null $clusterAllowed
 	 * @return array{
 	 *   status: string,
 	 *   schema_current: bool,
@@ -61,29 +65,41 @@ final class HealthEvaluator {
 	 *   checked_at: int,
 	 *   maint_available: bool,
 	 *   maint_links: int,
-	 *   summary: array{clusters: int, enabled_clusters: int, remote_clusters: int, stale_clusters: int, failed_clusters: int},
+	 *   summary: array{clusters: int, enabled_clusters: int, remote_clusters: int, stale_clusters: int, never_polled_clusters: int, failed_clusters: int},
 	 *   clusters: list<array<string, mixed>>,
 	 *   warnings: list<string>
 	 * }
 	 */
-	public function evaluate(): array {
+	public function evaluate(?\Closure $clusterAllowed = null): array {
 		$now           = $this->clock->now();
 		$schemaCurrent = $this->schema->isCurrent();
 		$schemaVersion = $this->schema->storedVersion();
 		$clusters      = $this->clusters->all();
-		$runs          = $this->runs->all();
-		$sections      = $this->view->sections();
-		$maintAvail    = $this->maint->maintTablesAvailable();
-		$maintLinks    = $this->maint->totalLinks();
 
-		$warnings        = HealthWarnings::global($this->settings);
-		$enabledCount    = 0;
-		$remoteCount     = 0;
-		$staleCount      = 0;
-		$failedCount     = 0;
-		$hasFail         = !$schemaCurrent;
-		$hasWarn         = $warnings !== [];
-		$clusterRows     = [];
+		if ($clusterAllowed !== null) {
+			$clusters = array_values(array_filter($clusters, $clusterAllowed));
+		}
+
+		$runs       = $this->runs->all();
+		$sections   = $this->view->sections();
+		$maintAvail = $this->maint->maintTablesAvailable();
+		$maintLinks = 0;
+
+		if ($schemaCurrent) {
+			$maintLinks = $clusterAllowed === null
+				? $this->maint->totalLinks()
+				: $this->maint->totalLinksForClusters(array_map(static fn (Cluster $c): int => $c->id, $clusters));
+		}
+
+		$warnings         = HealthWarnings::global($this->settings);
+		$enabledCount     = 0;
+		$remoteCount      = 0;
+		$staleCount       = 0;
+		$neverPolledCount = 0;
+		$failedCount      = 0;
+		$hasFail          = !$schemaCurrent;
+		$hasWarn          = $warnings !== [];
+		$clusterRows      = [];
 
 		if (!$schemaCurrent) {
 			$warnings[] = sprintf('Plugin schema is at version %d (expected %d).', $schemaVersion, Schema::VERSION);
@@ -98,22 +114,26 @@ final class HealthEvaluator {
 				$remoteCount++;
 			}
 
-			$run      = $runs[$cluster->id] ?? null;
-			$values   = ClusterValues::of($cluster, $sections[$cluster->id] ?? [], [], [], $this->evaluator, $this->pollerInterval);
-			$cWarns   = HealthWarnings::for($cluster, $run, $values->freshness, $this->settings, $this->pollerInterval, $now);
-			$cStatus  = 'pass';
+			$run           = $runs[$cluster->id] ?? null;
+			$values        = ClusterValues::of($cluster, $sections[$cluster->id] ?? [], [], [], $this->evaluator, $this->pollerInterval);
+			$cWarns        = HealthWarnings::for($cluster, $run, $values->freshness, $this->settings, $this->pollerInterval, $now);
+			$cStatus       = 'pass';
+			$tokenExpired  = $cluster->transport === Transport::Rest && $run !== null && $run->tokenExpires > 0 && $run->tokenExpires <= $now;
+			$tokenExpiring = $cluster->transport === Transport::Rest && $run !== null && $run->tokenExpires > $now && ($run->tokenExpires - $now) <= $this->settings->tokenWarning;
 
 			if ($cluster->enabled()) {
 				if ($run !== null && $run->outcome === RunOutcome::Failed) {
 					$cStatus = 'fail';
 					$failedCount++;
 					$hasFail = true;
-				} elseif ($values->freshness === Freshness::Stale || $cWarns !== []) {
+				} elseif ($values->freshness === Freshness::Stale || $values->freshness === Freshness::Never || $cWarns !== []) {
 					$cStatus = 'warn';
 					$hasWarn = true;
 
 					if ($values->freshness === Freshness::Stale) {
 						$staleCount++;
+					} elseif ($values->freshness === Freshness::Never) {
+						$neverPolledCount++;
 					}
 				}
 			}
@@ -136,6 +156,8 @@ final class HealthEvaluator {
 				'outcome'          => $run !== null ? $run->outcome->value : RunOutcome::Never->value,
 				'slurm_release'    => $run !== null ? $run->release : '',
 				'token_state'      => $run !== null ? $run->tokenState->value : TokenState::None->value,
+				'token_expired'    => $tokenExpired,
+				'token_expiring'   => $tokenExpiring,
 				'last_success'     => $run !== null ? $run->lastSuccess : 0,
 			];
 		}
@@ -148,11 +170,12 @@ final class HealthEvaluator {
 			'maint_available' => $maintAvail,
 			'maint_links'     => $maintLinks,
 			'summary'         => [
-				'clusters'         => count($clusters),
-				'enabled_clusters' => $enabledCount,
-				'remote_clusters'  => $remoteCount,
-				'stale_clusters'   => $staleCount,
-				'failed_clusters'  => $failedCount,
+				'clusters'              => count($clusters),
+				'enabled_clusters'      => $enabledCount,
+				'remote_clusters'       => $remoteCount,
+				'stale_clusters'        => $staleCount,
+				'never_polled_clusters' => $neverPolledCount,
+				'failed_clusters'       => $failedCount,
 			],
 			'clusters' => $clusterRows,
 			'warnings' => $warnings,

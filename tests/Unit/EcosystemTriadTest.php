@@ -346,3 +346,147 @@ it('registers decoupled doctor_register_debug_info and api_register_resources ho
 	expect(array_intersect($configTables, $stateTables))->toBe([])
 		->and($allSchema)->toEqualCanonicalizing(array_keys(Schema::tables()));
 });
+
+it('scopes list-clusters, get-health, and API resource handlers to authorized clusters only', function () {
+	$now = 1800000000;
+	hpcsched_seed_triad_db();
+
+	// Seed every configured section for prod so prod itself is clean ('pass').
+	foreach (['nodes', 'partitions', 'reservations', 'shares'] as $sec) {
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section'][] = [
+			'cluster_id'       => 1,
+			'section'          => $sec,
+			'state'            => 'completed',
+			'error_class'      => '',
+			'attempted_at'     => $now - 18,
+			'records'          => 1,
+			'observed_at'      => $now - 18,
+			'ingested_at'      => $now - 18,
+			'collect_interval' => 60,
+		];
+	}
+
+	// Add a second restricted cluster that failed its last run.
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_cluster'][] = [
+		'id'                   => 2,
+		'name'                 => 'restricted-hpc',
+		'poller_id'            => 2,
+		'host_id'              => 20,
+		'admin_state'          => 'enabled',
+		'transport'            => 'rest',
+		'collect_interval'     => 60,
+		'slurm_conf'           => '',
+		'rest_url'             => 'https://restricted.example.org:6820',
+		'rest_user'            => 'cacti',
+		'token_file'           => '/etc/cacti/hpcsched/restricted.jwt',
+		'collect_reservations' => 0,
+		'collect_shares'       => 0,
+		'created_at'           => $now - 3600,
+		'updated_at'           => $now - 30,
+	];
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_run'][] = [
+		'cluster_id'     => 2,
+		'holder'         => '',
+		'lease_expires'  => 0,
+		'started_at'     => $now - 20,
+		'finished_at'    => $now - 18,
+		'duration'       => 1.0,
+		'outcome'        => 'failed',
+		'error_class'    => 'credential',
+		'slurm_release'  => '25.11.2',
+		'transport'      => 'rest',
+		'data_parser'    => 'v0.0.44',
+		'calls'          => 1,
+		'last_success'   => 0,
+		'last_failure'   => $now - 18,
+		'backoff_until'  => 0,
+		'backoff_step'   => 0,
+		'overran'        => 0,
+		'memory_limited' => 1,
+		'token_state'    => 'missing',
+		'token_expires'  => 0,
+	];
+
+	$registered = [];
+	$registrar  = new class ($registered) {
+		/** @param array<string, array<string, mixed>> $registered */
+		public function __construct(public array &$registered) {
+		}
+
+		/** @param array<string, mixed> $spec */
+		public function register(string $id, array $spec): void {
+			$this->registered[$id] = $spec;
+		}
+	};
+
+	$clusterAllowed = static fn (int $userId, Cluster $cluster): bool => $userId === 10 && $cluster->hostId === 10;
+
+	$provider = new AbilitiesProvider(
+		hpcsched_triad_evaluator(),
+		static fn (int $userId): bool => $userId === 10,
+		$clusterAllowed,
+	);
+	$provider->register($registrar);
+
+	$clusters = ($registered['hpcsched-list-clusters']['execute'])(10, new \stdClass());
+	$health   = ($registered['hpcsched-get-health']['execute'])(10, new \stdClass());
+
+	expect($clusters['clusters'])->toHaveCount(1)
+		->and($clusters['clusters'][0]['name'])->toBe('prod')
+		->and(json_encode($clusters))->not->toContain('restricted-hpc')
+		->and($health['clustersTotal'])->toBe(1)
+		->and($health['enabledClusters'])->toBe(1)
+		->and($health['remoteClusters'])->toBe(0)
+		->and($health['failedClusters'])->toBe(0)
+		->and($health['status'])->toBe('pass')
+		->and($health['schemaCurrent'])->toBeTrue()
+		->and(json_encode($health['warnings']))->not->toContain('restricted-hpc');
+
+	$apiProvider = new Somethingwithproof\Hpcsched\ApiResourceProvider(
+		hpcsched_triad_evaluator(),
+		static fn (int $userId): bool => $userId === 10,
+		$clusterAllowed,
+	);
+	$apiHandlers = $apiProvider->resources()[0]['handlers'];
+
+	expect(($apiHandlers['list'])(['user_id' => 10]))->toHaveCount(1)
+		->and(($apiHandlers['get'])('hpcschedClusters/1', ['user_id' => 10])['display_name'])->toBe('prod')
+		->and(($apiHandlers['get'])('hpcschedClusters/2', ['user_id' => 10]))->toBeNull();
+});
+
+it('reports never-polled clusters, expired stored tokens, and outdated schemas accurately in HealthEvaluator and DoctorProvider', function () {
+	$now = 1800000000;
+
+	// Case 1: enabled cluster with no section snapshots yet (Freshness::Never) and expired stored token.
+	hpcsched_seed_triad_db();
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section']          = [];
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_run'][0]['token_expires'] = $now - 300;
+
+	$report = hpcsched_triad_evaluator()->evaluate();
+	$checks = (new DoctorProvider(hpcsched_triad_evaluator()))->checks();
+	$byId   = [];
+
+	foreach ($checks as $check) {
+		$byId[$check['id']] = $check;
+	}
+
+	expect($report['summary']['never_polled_clusters'])->toBe(1)
+		->and($report['clusters'][0]['token_expired'])->toBeTrue()
+		->and($byId['hpcsched.cluster_freshness']['status'])->toBe('warn')
+		->and($byId['hpcsched.cluster_freshness']['message'])->not->toContain('All enabled clusters have current')
+		->and($byId['hpcsched.token_health']['status'])->toBe('warn');
+
+	// Case 2: outdated schema skips maint link count so schema diagnostic still succeeds.
+	hpcsched_seed_triad_db();
+	$GLOBALS['__hpcsched_db_rows']['SELECT value FROM settings WHERE name = ?'] = [['value' => '2']];
+	$GLOBALS['__hpcsched_db_reads']                                             = [];
+
+	$outdated = hpcsched_triad_evaluator()->evaluate();
+
+	expect($outdated['schema_current'])->toBeFalse()
+		->and($outdated['schema_version'])->toBe(2)
+		->and($outdated['maint_links'])->toBe(0)
+		->and($outdated['status'])->toBe('fail')
+		->and(implode("\n", $outdated['warnings']))->toContain('Plugin schema is at version 2')
+		->and(implode("\n", $GLOBALS['__hpcsched_db_reads']))->not->toContain('plugin_hpcsched_maint_link');
+});

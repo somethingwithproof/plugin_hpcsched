@@ -26,15 +26,18 @@ namespace Somethingwithproof\Hpcsched;
  */
 final class ApiResourceProvider {
 	/**
-	 * Construct a read-only API resource provider backed by a HealthEvaluator
-	 * and a user-scoped View realm permission callback.
+	 * Construct a read-only API resource provider backed by a HealthEvaluator,
+	 * a user-scoped View realm permission callback, and an optional per-cluster
+	 * authorization callback.
 	 *
-	 * @param HealthEvaluator     $evaluator read-only scheduler health evaluator
-	 * @param \Closure(int): bool $canView   returns true when user holds HPC Scheduler View realm
+	 * @param HealthEvaluator                   $evaluator      read-only scheduler health evaluator
+	 * @param \Closure(int): bool               $canView        returns true when user holds HPC Scheduler View realm
+	 * @param (\Closure(int, Cluster): bool)|null $clusterAllowed returns true when user may view a cluster
 	 */
 	public function __construct(
 		private readonly HealthEvaluator $evaluator,
 		private readonly \Closure $canView,
+		private readonly ?\Closure $clusterAllowed = null,
 	) {
 	}
 
@@ -69,8 +72,11 @@ final class ApiResourceProvider {
 							return [];
 						}
 
-						$report = $this->evaluator->evaluate();
-						$items  = [];
+						$allowed = $this->clusterAllowed !== null
+							? fn (Cluster $cluster): bool => ($this->clusterAllowed)($userId, $cluster)
+							: null;
+						$report  = $this->evaluator->evaluate($allowed);
+						$items   = [];
 
 						foreach ($report['clusters'] as $row) {
 							$items[] = self::serializeCluster($row);
@@ -97,7 +103,10 @@ final class ApiResourceProvider {
 						}
 
 						$targetId = (int) $rawId;
-						$report   = $this->evaluator->evaluate();
+						$allowed  = $this->clusterAllowed !== null
+							? fn (Cluster $cluster): bool => ($this->clusterAllowed)($userId, $cluster)
+							: null;
+						$report   = $this->evaluator->evaluate($allowed);
 
 						foreach ($report['clusters'] as $row) {
 							if (Row::int($row, 'id') === $targetId) {

@@ -29,29 +29,61 @@ final class HostList {
 	public const MAX_EXPANSION = 10000;
 
 	/**
+	 * Expand a Slurm hostlist expression up to $limit entries.
+	 *
+	 * @param string $expression
+	 * @param int    $limit
 	 * @return list<string>
 	 */
 	public static function expand(string $expression, int $limit = self::MAX_EXPANSION): array {
+		return self::expandChecked($expression, $limit)['nodes'];
+	}
+
+	/**
+	 * Expand a Slurm hostlist expression and report whether the expansion was
+	 * complete. When any token or range exceeds $limit or is malformed, complete
+	 * is false so callers can avoid destructive reconciliation actions.
+	 *
+	 * @param string $expression
+	 * @param int    $limit
+	 * @return array{nodes: list<string>, complete: bool}
+	 */
+	public static function expandChecked(string $expression, int $limit = self::MAX_EXPANSION): array {
 		$expression = trim($expression);
 
 		if ($expression === '') {
-			return [];
+			return ['nodes' => [], 'complete' => true];
 		}
 
-		$tokens = self::splitTopLevel($expression);
-		$out    = [];
+		$tokens   = self::splitTopLevel($expression);
+		$out      = [];
+		$complete = true;
+
+		if ($limit < 1) {
+			return ['nodes' => [], 'complete' => $tokens === []];
+		}
 
 		foreach ($tokens as $token) {
-			foreach (self::expandToken($token, $limit - count($out)) as $name) {
-				$out[] = $name;
+			$remaining = $limit - count($out);
 
+			if ($remaining <= 0) {
+				$complete = false;
+
+				break;
+			}
+
+			foreach (self::expandToken($token, $remaining, $complete) as $name) {
 				if (count($out) >= $limit) {
-					return array_values(array_unique($out));
+					$complete = false;
+
+					return ['nodes' => array_values(array_unique($out)), 'complete' => false];
 				}
+
+				$out[] = $name;
 			}
 		}
 
-		return array_values(array_unique($out));
+		return ['nodes' => array_values(array_unique($out)), 'complete' => $complete];
 	}
 
 	/**
@@ -93,18 +125,37 @@ final class HostList {
 	}
 
 	/**
+	 * Expand a single hostlist token while tracking completeness against $remaining.
+	 *
+	 * @param string $token
+	 * @param int    $remaining
+	 * @param bool   $complete
 	 * @return list<string>
 	 */
-	private static function expandToken(string $token, int $remaining): array {
+	private static function expandToken(string $token, int $remaining, bool &$complete): array {
 		if ($remaining <= 0) {
+			$complete = false;
+
 			return [];
 		}
 
 		$open  = strpos($token, '[');
 		$close = $open !== false ? strpos($token, ']', $open) : false;
 
-		if ($open === false || $close === false) {
+		if ($open === false) {
+			if (str_contains($token, ']')) {
+				$complete = false;
+
+				return [];
+			}
+
 			return [$token];
+		}
+
+		if ($close === false) {
+			$complete = false;
+
+			return [];
 		}
 
 		$prefix = substr($token, 0, $open);
@@ -115,32 +166,64 @@ final class HostList {
 		foreach (explode(',', $inner) as $part) {
 			$part = trim($part);
 
+			if ($part === '') {
+				$complete = false;
+
+				continue;
+			}
+
 			if (preg_match('/^([0-9]+)-([0-9]+)$/', $part, $m) === 1) {
+				if (strlen($m[1]) > 15 || strlen($m[2]) > 15) {
+					$complete = false;
+
+					continue;
+				}
+
 				$start = (int) $m[1];
 				$end   = (int) $m[2];
 				$width = strlen($m[1]);
 
-				if ($end < $start || ($end - $start) > $remaining) {
+				if ($end < $start || ($end - $start + 1) > ($remaining - count($values))) {
+					$complete = false;
+
 					continue;
 				}
 
-				for ($n = $start; $n <= $end && count($values) < $remaining; $n++) {
+				for ($n = $start; $n <= $end; $n++) {
 					$values[] = str_pad((string) $n, $width, '0', STR_PAD_LEFT);
 				}
 			} elseif (preg_match('/^[A-Za-z0-9_-]+$/', $part) === 1) {
+				if (count($values) >= $remaining) {
+					$complete = false;
+
+					continue;
+				}
+
 				$values[] = $part;
+			} else {
+				$complete = false;
 			}
 		}
 
 		$out = [];
 
 		foreach ($values as $val) {
-			foreach (self::expandToken($prefix . $val . $suffix, $remaining - count($out)) as $expanded) {
-				$out[] = $expanded;
+			$left = $remaining - count($out);
 
+			if ($left <= 0) {
+				$complete = false;
+
+				break;
+			}
+
+			foreach (self::expandToken($prefix . $val . $suffix, $left, $complete) as $expanded) {
 				if (count($out) >= $remaining) {
+					$complete = false;
+
 					return $out;
 				}
+
+				$out[] = $expanded;
 			}
 		}
 

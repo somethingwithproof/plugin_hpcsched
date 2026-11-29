@@ -123,3 +123,74 @@ it('computes a deterministic plan hash and gates apply behind confirmation hash 
 	expect($ok)->toBe([])
 		->and($GLOBALS['__hpcsched_db_exec'])->not->toBeEmpty();
 });
+
+it('binds token_file into the confirmation hash while keeping plan preview redacted', function () {
+	hpcsched_seed_casc_db();
+	$service = hpcsched_casc_service();
+
+	$yamlA = "schema_version: 1\nclusters:\n  - name: prod-slurm\n    transport: rest\n    rest_url: https://slurm.example.org:6820\n    rest_user: cacti\n    token_file: /etc/cacti/hpcsched/a.jwt\n";
+	$yamlB = "schema_version: 1\nclusters:\n  - name: prod-slurm\n    transport: rest\n    rest_url: https://slurm.example.org:6820\n    rest_user: cacti\n    token_file: /etc/cacti/hpcsched/b.jwt\n";
+
+	$treeA = ConfigCodec::parse(ConfigCodec::YAML, $yamlA);
+	$treeB = ConfigCodec::parse(ConfigCodec::YAML, $yamlB);
+	$planA = $service->plan($treeA);
+	$planB = $service->plan($treeB);
+
+	expect($planA->hasErrors())->toBeFalse()
+		->and($planB->hasErrors())->toBeFalse()
+		->and($planA->id())->not->toBe($planB->id())
+		->and(implode("\n", $planA->lines()))->not->toContain('a.jwt')
+		->and(implode("\n", $planB->lines()))->not->toContain('b.jwt')
+		->and($service->apply($treeB, $planA->id()))->not->toBeEmpty();
+});
+
+it('rejects mistyped cluster fields, invalid rest_url, and normalizes allowlist settings', function () {
+	hpcsched_seed_casc_db();
+	$GLOBALS['__hpcsched_db_rows']['FROM settings WHERE name IN'][] = [
+		'name'  => 'hpcsched_rest_hosts',
+		'value' => 'slurm.example.org:6820',
+	];
+	$GLOBALS['__hpcsched_db_rows']['FROM settings WHERE name IN'][] = [
+		'name'  => 'hpcsched_token_dirs',
+		'value' => '/etc/cacti/hpcsched',
+	];
+	$service = hpcsched_casc_service();
+
+	// Wrong types for supplied cluster fields must be rejected, never defaulted.
+	$badTypes = "schema_version: 1\nclusters:\n"
+		. "  - name: bad-poller\n    transport: commands\n    poller_id: \"2\"\n"
+		. "  - name: bad-state\n    transport: commands\n    admin_state: false\n"
+		. "  - name: bad-interval\n    transport: commands\n    collect_interval: \"60\"\n"
+		. "  - name: bad-flag\n    transport: commands\n    collect_shares: \"true\"\n"
+		. "  - name: bad-url\n    transport: rest\n    rest_url: not-a-url\n"
+		. "  - name: disallowed-host\n    transport: rest\n    rest_url: https://other.example.org:6820\n";
+
+	$errors = $service->validate(ConfigCodec::parse(ConfigCodec::YAML, $badTypes));
+	$joined = implode("\n", $errors);
+
+	expect($joined)->toContain('poller_id must be an integer')
+		->and($joined)->toContain('invalid admin_state')
+		->and($joined)->toContain('collect_interval must be an integer')
+		->and($joined)->toContain('collect_shares must be a boolean')
+		->and($joined)->toContain('invalid rest_url')
+		->and($joined)->toContain('rest_url host is not permitted');
+
+	// Non-canonical allowlist casing/trailing slash normalizes to match current settings cleanly.
+	$canonicalYaml = "schema_version: 1\nsettings:\n  hpcsched_rest_hosts: \"SLURM.EXAMPLE.ORG:6820\"\n  hpcsched_token_dirs: \"/etc/cacti/hpcsched/\"\n";
+	$canonicalPlan = $service->plan(ConfigCodec::parse(ConfigCodec::YAML, $canonicalYaml));
+
+	expect($canonicalPlan->hasErrors())->toBeFalse()
+		->and($canonicalPlan->isEmpty())->toBeTrue();
+});
+
+it('rejects duplicate XML sections and invalid XML boolean values', function () {
+	$dupSettings = '<?xml version="1.0"?><hpcsched-config schema_version="1"><settings><setting name="hpcsched_call_timeout" type="int">20</setting></settings><settings><setting name="hpcsched_max_output" type="int">64</setting></settings></hpcsched-config>';
+	$dupClusters = '<?xml version="1.0"?><hpcsched-config schema_version="1"><clusters><cluster name="a" transport="commands"/></clusters><clusters><cluster name="b" transport="commands"/></clusters></hpcsched-config>';
+	$badAttrBool = '<?xml version="1.0"?><hpcsched-config schema_version="1"><clusters><cluster name="a" transport="commands" collect_shares="tru"/></clusters></hpcsched-config>';
+	$badSetBool  = '<?xml version="1.0"?><hpcsched-config schema_version="1"><settings><setting name="hpcsched_uninstall_keep_tables" type="bool">tru</setting></settings></hpcsched-config>';
+
+	expect(fn () => ConfigCodec::parse(ConfigCodec::XML, $dupSettings))->toThrow(ConfigException::class)
+		->and(fn () => ConfigCodec::parse(ConfigCodec::XML, $dupClusters))->toThrow(ConfigException::class)
+		->and(fn () => ConfigCodec::parse(ConfigCodec::XML, $badAttrBool))->toThrow(ConfigException::class)
+		->and(fn () => ConfigCodec::parse(ConfigCodec::XML, $badSetBool))->toThrow(ConfigException::class);
+});
