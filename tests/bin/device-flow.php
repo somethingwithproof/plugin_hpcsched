@@ -138,6 +138,7 @@ $scratch   = new \Somethingwithproof\Hpcsched\Tests\Scratch();
 $installer = hpcsched_template_installer();
 $target    = $config['base_path'] . '/resource/script_server/' . \Somethingwithproof\Hpcsched\TemplateInstaller::QUERY_FILE;
 $host_id   = 0;
+$keepDevice = getenv('HPCSCHED_KEEP_FLOW_DEVICE') === 'yes';
 
 try {
 	// The template install: current after install, and again creates nothing.
@@ -275,7 +276,7 @@ try {
 		db_execute_prepared("UPDATE plugin_hpcsched_cluster SET admin_state = 'enabled' WHERE id = ?", array($other));
 	}
 
-	if ($host_id > 0) {
+	if ($host_id > 0 && !$keepDevice) {
 		api_device_remove($host_id);
 	}
 
