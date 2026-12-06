@@ -224,6 +224,8 @@ describe('pending reasons view (REQ-REASON-003 to REQ-REASON-006, REQ-NODEAGG-00
 			->and($html)->toContain('<td>FUTURE_STATE_X</td><td>1</td>')
 			->and($html)->not->toContain('g04')
 			->and($html)->not->toContain('<script>')
+			->and($html)->toContain('<tr><td colspan="2">Nodes snapshot taken')
+			->and($html)->not->toContain('<tr><td colspan="3">')
 			->and($html)->toContain('Jobs snapshot taken');
 	});
 
