@@ -106,7 +106,7 @@ if ($hpcsched_fitted->fittedOutputMib() < $hpcsched_settings->maxOutputMib) {
 	cacti_log('WARNING: The HPC scheduler reader allows answers up to ' . $hpcsched_fitted->fittedOutputMib() . ' MiB, less than the Maximum Answer Size of ' . $hpcsched_settings->maxOutputMib . ' MiB, to fit its memory limit', false, 'HPCSCHED');
 }
 
-if (!register_process_start('hpcsched', 'reader', $hpcsched_cluster, $hpcsched_row->budget($hpcsched_interval) + 120)) {
+if (!register_process_start('hpcsched', 'reader', $hpcsched_cluster, $hpcsched_row->budget($hpcsched_interval) + $hpcsched_settings->callTimeout + 120)) {
 	cacti_log('NOTE: A reader for cluster ' . $hpcsched_cluster . ' is already running', false, 'HPCSCHED', POLLER_VERBOSITY_MEDIUM);
 	exit(0);
 }

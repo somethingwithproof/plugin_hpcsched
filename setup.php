@@ -198,7 +198,7 @@ function plugin_hpcsched_upgrade(bool $grant = false): bool {
 	// only from the Plugins page or the health page, not on every request.
 	$templatesSettled = $templates->isCurrent() || ($templates->failure() !== '' && !$grant);
 
-	if ($schema->isCurrent() && $schema->recordedPluginVersion() === $info['version'] && $schema->hooksRegistered() && $templatesSettled) {
+	if ($schema->isCurrent() && $schema->recordedPluginVersion() === ($info['version'] ?? '') && $schema->hooksRegistered() && $templatesSettled) {
 		return true;
 	}
 
@@ -216,7 +216,7 @@ function plugin_hpcsched_upgrade(bool $grant = false): bool {
 		$templates->install();
 	}
 
-	$schema->recordPluginVersion($info['version'], $info['author'], $info['homepage']);
+	$schema->recordPluginVersion($info['version'] ?? '', $info['author'] ?? '', $info['homepage'] ?? '');
 
 	return true;
 }
