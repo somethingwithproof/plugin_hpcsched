@@ -116,6 +116,27 @@ jobs:
         persist-credentials: false
         path: cacti/plugins/hpcsched
 
+    # The alert acceptance flow runs once per PR against one supported
+    # Cacti/PHP combination to avoid multiplying its poller cycles across
+    # the full compatibility matrix.
+    - name: Checkout Thold for alert acceptance
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        repository: Cacti/plugin_thold
+        ref: dc76952ee52e8b4877b2d5b830caab1f7c43dde9
+        path: cacti/plugins/thold
+
+    - name: Checkout Maint for alert acceptance
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        repository: Cacti/plugin_maint
+        ref: cd62de9cc323a4f5a8ac80a8d9dda3c7fa16c470
+        path: cacti/plugins/maint
+
     - name: Install PHP ${{ matrix.php }}
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
       with:
@@ -257,6 +278,7 @@ jobs:
       working-directory: cacti
       env:
         HPCSCHED_TEST_DATABASE: disposable
+        HPCSCHED_KEEP_FLOW_DEVICE: ${{ matrix.php == '8.4' && matrix.cacti == '1.2.x' && 'yes' || 'no' }}
       run: |
         touch log/cacti.log
         before=$(wc -l < log/cacti.log)
@@ -264,6 +286,27 @@ jobs:
         tail -n "+$((before + 1))" log/cacti.log >> log/integration.log
         head -n "$before" log/cacti.log > "$RUNNER_TEMP/cacti-before-device-flow.log"
         cat "$RUNNER_TEMP/cacti-before-device-flow.log" > log/cacti.log
+
+    - name: Verify Thold and Maint alert acceptance
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
+      working-directory: cacti
+      env:
+        HPCSCHED_TEST_DATABASE: disposable
+      run: |
+        php cli/plugin_manage.php --plugin=thold --install --enable
+        php cli/plugin_manage.php --plugin=maint --install --enable
+        # Deliver the fixture messages locally and exercise the notification transport.
+        mail_dir=$(mktemp -d)
+        cat > "$mail_dir/sendmail" <<'MAIL_SINK'
+        #!/bin/sh
+        cat >> "$HPCSCHED_MAIL_CAPTURE"
+        MAIL_SINK
+        chmod 700 "$mail_dir/sendmail"
+        printf 'sendmail_path=%s/sendmail\n' "$mail_dir" > "$mail_dir/fixture-mail.ini"
+        export HPCSCHED_MAIL_CAPTURE="$mail_dir/messages"
+        export PHP_INI_SCAN_DIR=":${mail_dir}"
+        php plugins/hpcsched/tests/bin/thold-maint-e2e.php
+        grep -qi 'ops@example.test' "$HPCSCHED_MAIL_CAPTURE"
 
     # The export is rebuilt from the builder and must match the shipped
     # file, so the two cannot drift. 1.2.31 only: the export is what that
