@@ -269,7 +269,7 @@ try {
 	// A device deleted while the hook could not run leaves the cluster mapped
 	// to a device that is gone; creating a device replaces that mapping.
 	db_execute_prepared('UPDATE plugin_hpcsched_cluster SET host_id = ? WHERE id = ?', array($deleted, $cluster_id));
-	$host_id = $provisioner->create($clusters->get($cluster_id), false);
+	$host_id = $provisioner->create($clusters->get($cluster_id), $keepDevice);
 	flow_expect($host_id > 0 && $host_id !== $deleted && $clusters->get($cluster_id)->hostId === $host_id, 'a cluster whose device no longer exists gets a new device');
 } finally {
 	foreach (isset($others) ? $others : array() as $other) {

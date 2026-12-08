@@ -295,7 +295,18 @@ jobs:
       run: |
         php cli/plugin_manage.php --plugin=thold --install --enable
         php cli/plugin_manage.php --plugin=maint --install --enable
+        # Deliver the fixture messages locally and exercise the notification transport.
+        mail_dir=$(mktemp -d)
+        cat > "$mail_dir/sendmail" <<'MAIL_SINK'
+        #!/bin/sh
+        cat >> "$HPCSCHED_MAIL_CAPTURE"
+        MAIL_SINK
+        chmod 700 "$mail_dir/sendmail"
+        printf 'sendmail_path=%s/sendmail\n' "$mail_dir" > "$mail_dir/fixture-mail.ini"
+        export HPCSCHED_MAIL_CAPTURE="$mail_dir/messages"
+        export PHP_INI_SCAN_DIR=":${mail_dir}"
         php plugins/hpcsched/tests/bin/thold-maint-e2e.php
+        grep -qi 'ops@example.test' "$HPCSCHED_MAIL_CAPTURE"
 
     # The export is rebuilt from the builder and must match the shipped
     # file, so the two cannot drift. 1.2.31 only: the export is what that
