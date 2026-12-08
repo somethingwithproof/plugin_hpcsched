@@ -33,12 +33,13 @@ function alert_expect(bool $ok, string $message): void {
 	$failures += $ok ? 0 : 1;
 }
 
-function alert_poll(callable $evaluated): void {
+function alert_poll(int $thresholdId, callable $evaluated): void {
 	static $lastPoll = 0;
 	while (time() <= $lastPoll) {
 		usleep(100000);
 	}
 	$lastPoll = time();
+	$previousSample = (int) db_fetch_cell_prepared('SELECT UNIX_TIMESTAMP(lasttime) FROM thold_data WHERE id = ?', [$thresholdId]);
 	$output = [];
 	exec('php poller.php --poller=1 --force 2>&1', $output, $status);
 	alert_expect($status === 0, 'Cacti poller exits successfully');
@@ -46,9 +47,13 @@ function alert_poll(callable $evaluated): void {
 		exit(1);
 	}
 
-	// Thold evaluates thresholds after the Cacti poller returns.
+	// Collecting a sample sets tcheck. Only the background evaluator clears it after
+	// checking this threshold. Wait for the master to exit before starting another cycle.
 	$deadline = microtime(true) + 30;
-	while (!$evaluated()) {
+	$finished = "SELECT COUNT(*) FROM thold_data
+		WHERE id = ? AND UNIX_TIMESTAMP(lasttime) > ? AND tcheck = 0
+		AND NOT EXISTS (SELECT 1 FROM processes WHERE tasktype = 'thold' AND taskname = 'master' AND taskid = 1)";
+	while (!(int) db_fetch_cell_prepared($finished, [$thresholdId, $previousSample]) || !$evaluated()) {
 		if (microtime(true) >= $deadline) {
 			fwrite(STDERR, "Thold did not evaluate the expected fixture value within 30 seconds.\n");
 			exit(1);
@@ -132,11 +137,11 @@ $notifyRestore = 5;
 // A fixture queue at 63 is below the threshold; growing it to 120 must alert,
 // then returning it to zero must recover.
 db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 120, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
-alert_poll(static fn (): bool => $noticeCount($pendingThreshold, $notifyAlert) === 1);
+alert_poll($pendingThreshold, static fn (): bool => $noticeCount($pendingThreshold, $notifyAlert) === 1);
 alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Thold alerts when the fixture pending queue grows above its threshold');
 db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 0, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
-alert_poll(static fn (): bool => $noticeCount($pendingThreshold, $notifyRestore) === 1);
-alert_expect($noticeCount($pendingThreshold, $notifyRestore) === 1, 'Thold sends a recovery when the pending queue returns below its threshold');
+alert_poll($pendingThreshold, static fn (): bool => $noticeCount($pendingThreshold, $notifyRestore) === 1);
+alert_expect($noticeCount($pendingThreshold, $notifyRestore) === 1, 'Thold records a recovery when the pending queue returns below its threshold');
 
 // A schedule for the fixture device suppresses notifications, while the real
 // Cacti poller continues to update the data source.
@@ -144,7 +149,7 @@ db_execute_prepared('INSERT INTO plugin_maint_schedules (enabled, name, mtype, s
 $scheduleId = (int) db_fetch_cell("SELECT MAX(id) FROM plugin_maint_schedules");
 db_execute_prepared('INSERT INTO plugin_maint_hosts (type, host, schedule) VALUES (1, ?, ?)', [$hostId, $scheduleId]);
 db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 120, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
-alert_poll(static fn (): bool => (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]) >= 120);
+alert_poll($pendingThreshold, static fn (): bool => (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]) >= 120);
 alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Maint suppresses the next pending alert for the scheduled device');
 $lastRead = (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]);
 alert_expect($lastRead >= 120, 'the pending data source continues updating during Maint');
@@ -155,10 +160,10 @@ db_execute_prepared('DELETE FROM thold_data WHERE id = ?', [$pendingThreshold]);
 
 // Age stays numeric and becomes alertable after the fixture reader stops.
 db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time() - 900, time() - 900, time() - 900, $clusterId]);
-alert_poll(static fn (): bool => $noticeCount($ageThreshold, $notifyAlert) === 1);
+alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyAlert) === 1);
 alert_expect($noticeCount($ageThreshold, $notifyAlert) === 1, 'Thold alerts when the stopped fixture reader ages past its threshold');
 db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
-alert_poll(static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === 1);
+alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === 1);
 alert_expect($noticeCount($ageThreshold, $notifyRestore) === 1, 'Thold recovers when fixture collection resumes');
 
 exit($failures === 0 ? 0 : 1);
