@@ -1,0 +1,169 @@
+<?php
+/*
+ * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * This file is part of plugin_hpcsched, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_hpcsched
+ */
+
+// Test code: refuse to run from a web request.
+PHP_SAPI === 'cli' || exit(1);
+
+/*
+ * Exercise hpcsched data sources through Cacti's poller, Thold, and Maint.
+ * Uses only the disposable database created by plugin-ci-workflow.yml and
+ * the fixture cluster/device left by device-flow.php.
+ */
+chdir(dirname(__DIR__, 4));
+require('./include/cli_check.php');
+
+if (getenv('HPCSCHED_TEST_DATABASE') !== 'disposable') {
+	fwrite(STDERR, "Set HPCSCHED_TEST_DATABASE=disposable\n");
+	exit(2);
+}
+
+require_once($config['base_path'] . '/plugins/thold/includes/functions.php');
+
+$failures = 0;
+
+function alert_expect(bool $ok, string $message): void {
+	global $failures;
+	print ($ok ? 'PASS ' : 'FAIL ') . $message . PHP_EOL;
+	$failures += $ok ? 0 : 1;
+}
+
+function alert_poll(int $thresholdId, callable $evaluated): void {
+	static $lastPoll = 0;
+	while (time() <= $lastPoll) {
+		usleep(100000);
+	}
+	$lastPoll = time();
+	$previousSample = (int) db_fetch_cell_prepared('SELECT UNIX_TIMESTAMP(lasttime) FROM thold_data WHERE id = ?', [$thresholdId]);
+	$output = [];
+	exec('php poller.php --poller=1 --force 2>&1', $output, $status);
+	alert_expect($status === 0, 'Cacti poller exits successfully');
+	if ($status !== 0) {
+		exit(1);
+	}
+
+	// Collecting a sample sets tcheck. Only the background evaluator clears it after
+	// checking this threshold. Wait for the master to exit before starting another cycle.
+	$deadline = microtime(true) + 30;
+	$finished = "SELECT COUNT(*) FROM thold_data
+		WHERE id = ? AND UNIX_TIMESTAMP(lasttime) > ? AND tcheck = 0
+		AND NOT EXISTS (SELECT 1 FROM processes WHERE tasktype = 'thold' AND taskname = 'master' AND taskid = 1)";
+	while (!(int) db_fetch_cell_prepared($finished, [$thresholdId, $previousSample]) || !$evaluated()) {
+		if (microtime(true) >= $deadline) {
+			fwrite(STDERR, "Thold did not evaluate the expected fixture value within 30 seconds.\n");
+			exit(1);
+		}
+		usleep(100000);
+	}
+}
+
+$clusterId = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'flowc' ORDER BY id DESC LIMIT 1");
+$hostId    = (int) db_fetch_cell_prepared('SELECT host_id FROM plugin_hpcsched_cluster WHERE id = ?', [$clusterId]);
+
+if ($clusterId < 1 || $hostId < 1) {
+	fwrite(STDERR, "The fixture device flow must run first and keep its device.\n");
+	exit(2);
+}
+
+// Stop the background reader: this test controls the persisted fixture values
+// and observation time while still exercising the real Cacti poller and Thold.
+$running = db_fetch_assoc("SELECT id FROM plugin_hpcsched_cluster WHERE admin_state = 'enabled'");
+foreach ($running as $row) {
+	db_execute_prepared("UPDATE plugin_hpcsched_cluster SET admin_state = 'disabled' WHERE id = ?", [$row['id']]);
+}
+register_shutdown_function(static function () use ($running): void {
+	foreach ($running as $row) {
+		db_execute_prepared("UPDATE plugin_hpcsched_cluster SET admin_state = 'enabled' WHERE id = ?", [$row['id']]);
+	}
+});
+
+$data = db_fetch_row_prepared("SELECT dl.id AS local_data_id, dtr.id AS data_template_rrd_id, dtr.data_source_name,
+	dt.id AS data_template_id, dt.name AS data_template_name, gl.id AS local_graph_id
+	FROM data_local AS dl
+	INNER JOIN data_template_rrd AS dtr ON dtr.local_data_id = dl.id
+	INNER JOIN data_template_data AS dtd ON dtd.local_data_id = dl.id
+	INNER JOIN data_template AS dt ON dt.id = dtd.data_template_id
+	INNER JOIN graph_templates_item AS gti ON gti.task_item_id = dtr.id
+	INNER JOIN graph_local AS gl ON gl.id = gti.local_graph_id AND gl.host_id = dl.host_id
+	WHERE dl.host_id = ? AND dt.name = 'HPC Scheduler Cluster Values'
+	AND dtr.data_source_name = 'pending' LIMIT 1", [$hostId]);
+$age = db_fetch_row_prepared("SELECT dl.id AS local_data_id, dtr.id AS data_template_rrd_id,
+	dtr.data_source_name, dt.id AS data_template_id, dt.name AS data_template_name,
+	gl.id AS local_graph_id
+	FROM data_local AS dl
+	INNER JOIN data_template_rrd AS dtr ON dtr.local_data_id = dl.id
+	INNER JOIN data_template_data AS dtd ON dtd.local_data_id = dl.id
+	INNER JOIN data_template AS dt ON dt.id = dtd.data_template_id
+	INNER JOIN graph_templates_item AS gti ON gti.task_item_id = dtr.id
+	INNER JOIN graph_local AS gl ON gl.id = gti.local_graph_id AND gl.host_id = dl.host_id
+	WHERE dl.host_id = ? AND dt.name = 'HPC Scheduler Cluster Values'
+	AND dtr.data_source_name = 'age' LIMIT 1", [$hostId]);
+
+if (!is_array($data) || !is_array($age)) {
+	fwrite(STDERR, "Could not locate fixture pending and age data sources.\n");
+	exit(2);
+}
+
+function alert_threshold(array $source, string $name, int $high): int {
+	$sourceTemplate = (int) db_fetch_cell_prepared('SELECT id FROM data_template_rrd WHERE data_template_id = ? AND local_data_id = 0 AND data_source_name = ?', [$source['data_template_id'], $name]);
+	$hash = md5('hpcsched-e2e:' . $name);
+	db_execute_prepared('DELETE FROM thold_data WHERE local_data_id = ? AND data_source_name = ?', [(int) $source['local_data_id'], $name]);
+	db_execute_prepared('DELETE FROM thold_template WHERE hash = ?', [$hash]);
+	db_execute_prepared('INSERT INTO thold_template
+		(hash, name, suggested_name, data_template_id, data_template_hash, data_template_name, data_source_id, data_source_name, data_source_friendly,
+		thold_hi, thold_fail_trigger, thold_enabled, thold_type, notify_extra, restored_alert)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, \'on\', 0, \'ops@example.test\', \'\')',
+		[$hash, 'HPC Scheduler ' . $name, '|host_description| - HPC Scheduler ' . $name, $source['data_template_id'], '', $source['data_template_name'],
+			$sourceTemplate, $name, $name, $high]);
+	$templateId = (int) db_fetch_cell_prepared('SELECT id FROM thold_template WHERE hash = ?', [$hash]);
+	$message = '';
+	if (!thold_create_from_template((int) $source['local_data_id'], (int) $source['local_graph_id'], (int) $source['data_template_rrd_id'], $templateId, $message)) {
+		throw new RuntimeException('Could not create ' . $name . ' threshold: ' . $message);
+	}
+	return (int) db_fetch_cell_prepared('SELECT id FROM thold_data WHERE local_data_id = ? AND data_source_name = ?', [(int) $source['local_data_id'], $name]);
+}
+
+$pendingThreshold = alert_threshold($data, 'pending', 100);
+$ageThreshold     = alert_threshold($age, 'age', 300);
+$noticeCount = static fn (int $id, int $status): int => (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_thold_log WHERE threshold_id = ? AND status = ?', [$id, $status]);
+$notifyAlert = 4;
+$notifyRestore = 5;
+
+// A fixture queue at 63 is below the threshold; growing it to 120 must alert,
+// then returning it to zero must recover.
+db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 120, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
+alert_poll($pendingThreshold, static fn (): bool => $noticeCount($pendingThreshold, $notifyAlert) === 1);
+alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Thold alerts when the fixture pending queue grows above its threshold');
+db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 0, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
+alert_poll($pendingThreshold, static fn (): bool => $noticeCount($pendingThreshold, $notifyRestore) === 1);
+alert_expect($noticeCount($pendingThreshold, $notifyRestore) === 1, 'Thold records a recovery when the pending queue returns below its threshold');
+
+// A schedule for the fixture device suppresses notifications, while the real
+// Cacti poller continues to update the data source.
+db_execute_prepared('INSERT INTO plugin_maint_schedules (enabled, name, mtype, stime, etime, minterval) VALUES (\'on\', \'hpcsched-e2e\', 1, ?, ?, 0)', [time() - 60, time() + 600]);
+$scheduleId = (int) db_fetch_cell("SELECT MAX(id) FROM plugin_maint_schedules");
+db_execute_prepared('INSERT INTO plugin_maint_hosts (type, host, schedule) VALUES (1, ?, ?)', [$hostId, $scheduleId]);
+db_execute_prepared("UPDATE plugin_hpcsched_job_count SET jobs = 120, observed_at = ?, ingested_at = ? WHERE cluster_id = ? AND partition_name = '' AND kind = 'state' AND name = 'pending'", [time(), time(), $clusterId]);
+alert_poll($pendingThreshold, static fn (): bool => (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]) >= 120);
+alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Maint suppresses the next pending alert for the scheduled device');
+$lastRead = (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]);
+alert_expect($lastRead >= 120, 'the pending data source continues updating during Maint');
+db_execute('DELETE FROM plugin_maint_hosts WHERE schedule = ' . $scheduleId);
+db_execute('DELETE FROM plugin_maint_schedules WHERE id = ' . $scheduleId);
+
+db_execute_prepared('DELETE FROM thold_data WHERE id = ?', [$pendingThreshold]);
+
+// Age stays numeric and becomes alertable after the fixture reader stops.
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time() - 900, time() - 900, time() - 900, $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyAlert) === 1);
+alert_expect($noticeCount($ageThreshold, $notifyAlert) === 1, 'Thold alerts when the stopped fixture reader ages past its threshold');
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === 1);
+alert_expect($noticeCount($ageThreshold, $notifyRestore) === 1, 'Thold recovers when fixture collection resumes');
+
+exit($failures === 0 ? 0 : 1);

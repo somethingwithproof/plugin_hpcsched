@@ -133,12 +133,14 @@ final class OverviewPage {
 
 		$nodesObserved = ($sections[Section::Nodes->value] ?? null)->observedAt ?? 0;
 
+		$colspan = $this->admin ? 3 : 2;
+
 		html_start_box(__('Nodes in Unknown States', 'hpcsched'), '100%', '', '3', 'center', '');
-		print '<tr><td colspan="3">' . $this->snapshotLine($cluster, $sections, Section::Nodes) . '</td></tr>';
+		print '<tr><td colspan="' . $colspan . '">' . $this->snapshotLine($cluster, $sections, Section::Nodes) . '</td></tr>';
 		print Format::header($this->admin ? [__('Slurm State', 'hpcsched'), __('Nodes', 'hpcsched'), __('Names', 'hpcsched')] : [__('Slurm State', 'hpcsched'), __('Nodes', 'hpcsched')]);
 
 		if ($unknown === [] && $nodesObserved > 0) {
-			print '<tr><td colspan="3"><em>' . html_escape(__('None. Every node maps to a known state.', 'hpcsched')) . '</em></td></tr>';
+			print '<tr><td colspan="' . $colspan . '"><em>' . html_escape(__('None. Every node maps to a known state.', 'hpcsched')) . '</em></td></tr>';
 		}
 
 		foreach ($unknown as $entry) {
