@@ -138,6 +138,7 @@ $scratch   = new \Somethingwithproof\Hpcsched\Tests\Scratch();
 $installer = hpcsched_template_installer();
 $target    = $config['base_path'] . '/resource/script_server/' . \Somethingwithproof\Hpcsched\TemplateInstaller::QUERY_FILE;
 $host_id   = 0;
+$keepDevice = getenv('HPCSCHED_KEEP_FLOW_DEVICE') === 'yes';
 
 try {
 	// The template install: current after install, and again creates nothing.
@@ -268,14 +269,14 @@ try {
 	// A device deleted while the hook could not run leaves the cluster mapped
 	// to a device that is gone; creating a device replaces that mapping.
 	db_execute_prepared('UPDATE plugin_hpcsched_cluster SET host_id = ? WHERE id = ?', array($deleted, $cluster_id));
-	$host_id = $provisioner->create($clusters->get($cluster_id), false);
+	$host_id = $provisioner->create($clusters->get($cluster_id), $keepDevice);
 	flow_expect($host_id > 0 && $host_id !== $deleted && $clusters->get($cluster_id)->hostId === $host_id, 'a cluster whose device no longer exists gets a new device');
 } finally {
 	foreach (isset($others) ? $others : array() as $other) {
 		db_execute_prepared("UPDATE plugin_hpcsched_cluster SET admin_state = 'enabled' WHERE id = ?", array($other));
 	}
 
-	if ($host_id > 0) {
+	if ($host_id > 0 && !$keepDevice) {
 		api_device_remove($host_id);
 	}
 
