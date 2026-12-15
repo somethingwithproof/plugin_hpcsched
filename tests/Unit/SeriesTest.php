@@ -259,6 +259,26 @@ describe('cluster and partition data inputs (REQ-OBJ-005, REQ-QUEUE-001 to REQ-Q
 		expect($pairs['pending'])->toBe('U')->and($pairs['n_idle'])->toBe('1');
 	});
 
+	it('serves the cached counts once a future snapshot falls within the clock skew allowance', function () {
+		series_tables(-121);
+		$clock  = new FixedClock(SERIES_T);
+		$series = new ClusterSeries(new ClusterRepository(false, $clock), new SeriesRepository(false), new FreshnessEvaluator($clock), $clock, 60);
+		$first  = series_pairs($series->cluster(42));
+
+		expect($first['pending'])->toBe('U')
+			->and($first['nodes_total'])->toBe('U')
+			->and($series->partitions(42, 'get', 'pending', 'batch'))->toBe('U');
+
+		$clock->advance(1);
+		$second = series_pairs($series->cluster(42));
+
+		expect($second['pending'])->toBe('63')
+			->and($second['nodes_total'])->toBe('8')
+			->and($second['age'])->toBe('0')
+			->and($series->partitions(42, 'get', 'pending', 'batch'))->toBe('62')
+			->and($series->partitions(42, 'get', 'nodes_total', 'gpu'))->toBe('5');
+	});
+
 	it('works out age and freshness again on every answer from the cache', function () {
 		// Delayed at 170 s on a 60 s interval; stale after 180 s.
 		series_tables(170);
