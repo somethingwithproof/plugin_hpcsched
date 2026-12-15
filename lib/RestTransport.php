@@ -182,6 +182,12 @@ final class RestTransport implements SlurmTransport {
 			return 0;
 		}
 
+		// After a clock rollback a future update_time can hide node changes,
+		// and a future ingestion time can postpone the next full read.
+		if (max($previous->observedAt, $previous->ingestedAt) - $now > FreshnessEvaluator::SKEW_ALLOWANCE) {
+			return 0;
+		}
+
 		return max(0, $previous->observedAt - FreshnessEvaluator::SKEW_ALLOWANCE);
 	}
 

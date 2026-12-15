@@ -333,11 +333,38 @@ describe('discovered parser and conditional reads (REQ-REST-002, REQ-REST-005)',
 			->and(Transports::cachedParser($run('v0.0.45', '27.05.0')))->toBe('v0.0.45');
 	});
 
-	it('keeps the node rows on a 304 to a conditional read and counts the section as read now', function () {
+	it('requests fresh node rows after a clock rollback (REQ-FAIL-003)', function (int $observed, int $ingested, int $status) {
 		$clock = new FixedClock(100000);
 		$GLOBALS['__hpcsched_db_rows']['SELECT * FROM plugin_hpcsched_run WHERE cluster_id'] = [['cluster_id' => 1, 'outcome' => 'completed', 'transport' => 'rest', 'data_parser' => 'v0.0.45', 'slurm_release' => '26.05.3']];
 		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section WHERE cluster_id'] = [
-			['cluster_id' => 1, 'section' => 'nodes', 'state' => 'completed', 'attempted_at' => 99940, 'records' => 8, 'observed_at' => 99940, 'ingested_at' => 99940, 'collect_interval' => 60],
+			['cluster_id' => 1, 'section' => 'nodes', 'state' => 'completed', 'records' => 8, 'observed_at' => $observed, 'ingested_at' => $ingested, 'collect_interval' => 60],
+		];
+		$responses = hpcsched_fixture_responses();
+
+		if ($status === 304) {
+			$responses['/nodes/'] = new HttpResponse(304, [], '');
+		}
+
+		$http   = new StubHttp($responses);
+		$reader = new Reader(new RunRepository(false, $clock), new SnapshotRepository(false), new Transports(Settings::fromRow(['hpcsched_token_dirs' => sys_get_temp_dir()]), new CommandRunner(), $http), $clock, 'test');
+		$run    = $reader->run(hpcsched_rest_cluster($this->scratch), 60);
+		$nodes  = array_values(array_filter($http->requests, static fn ($r): bool => str_ends_with($r->path, '/nodes/')));
+
+		expect($run->outcome)->toBe($status === 304 ? RunOutcome::Partial : RunOutcome::Completed)
+			->and($run->error)->toBe($status === 304 ? ErrorClass::NotModified : null)
+			->and($nodes[0]->query)->toBe([])
+			->and(in_array('DELETE FROM plugin_hpcsched_node WHERE cluster_id = ?', hpcsched_sql(), true))->toBe($status === 200);
+	})->with([
+		'future observation after a prior 304' => [100121, 99940, 200],
+		'future ingestion'                     => [100119, 100121, 200],
+		'304 cannot renew skewed rows'         => [100121, 100121, 304],
+	]);
+
+	it('keeps the node rows on a 304 to a conditional read and counts the section as read now', function (int $previous) {
+		$clock = new FixedClock(100000);
+		$GLOBALS['__hpcsched_db_rows']['SELECT * FROM plugin_hpcsched_run WHERE cluster_id'] = [['cluster_id' => 1, 'outcome' => 'completed', 'transport' => 'rest', 'data_parser' => 'v0.0.45', 'slurm_release' => '26.05.3']];
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section WHERE cluster_id'] = [
+			['cluster_id' => 1, 'section' => 'nodes', 'state' => 'completed', 'attempted_at' => $previous, 'records' => 8, 'observed_at' => $previous, 'ingested_at' => $previous, 'collect_interval' => 60],
 		];
 		$responses          = hpcsched_fixture_responses();
 		$responses['/nodes/'] = new HttpResponse(304, [], '');
@@ -353,12 +380,12 @@ describe('discovered parser and conditional reads (REQ-REST-002, REQ-REST-005)',
 			// The cached parser: no ping.
 			->and(array_filter($http->requests, static fn ($r): bool => str_ends_with($r->path, '/ping/')))->toBe([])
 			->and($nodes[0]->path)->toBe('/slurm/v0.0.45/nodes/')
-			->and($nodes[0]->query)->toBe(['update_time' => 99940 - 120])
+			->and($nodes[0]->query)->toBe(['update_time' => $previous - 120])
 			->and($run->calls)->toBe(5)
 			// The node rows and their counts are not touched; the other sections are replaced.
 			->and(array_filter($sql, static fn (string $q): bool => str_contains($q, 'plugin_hpcsched_node ') || str_contains($q, 'plugin_hpcsched_node_count')))->toBe([])
 			->and(in_array('DELETE FROM plugin_hpcsched_job_count WHERE cluster_id = ?', $sql, true))->toBeTrue()
 			->and($update)->toHaveCount(1)
 			->and($update[0]['params'])->toBe(['completed', 100000, 100000, 60, 1, 'nodes']);
-	});
+	})->with(['previous interval' => [99940], 'at the skew allowance' => [100120]]);
 });
