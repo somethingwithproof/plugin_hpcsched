@@ -68,8 +68,18 @@ final class Scheduler {
 
 			$run = $runs[$cluster->id] ?? null;
 
-			if ($run !== null && ($run->leaseExpires >= $now || $run->backoffUntil > $now || ($run->startedAt > 0 && $now - $run->startedAt < self::dueAfter($cluster->effectiveInterval($pollerInterval))))) {
+			if ($run !== null && ($run->leaseExpires >= $now || $run->backoffUntil > $now)) {
 				continue;
+			}
+
+			// After a clock rollback, a start beyond the skew allowance
+			// cannot tell us how recently this cluster ran.
+			if ($run !== null && $run->startedAt > 0) {
+				$elapsed = $now - $run->startedAt;
+
+				if ($elapsed >= -FreshnessEvaluator::SKEW_ALLOWANCE && $elapsed < self::dueAfter($cluster->effectiveInterval($pollerInterval))) {
+					continue;
+				}
 			}
 
 			$due[] = $cluster->id;
