@@ -17,9 +17,12 @@
  * more details.
  */
 
+use Somethingwithproof\Hpcsched\ClusterRepository;
 use Somethingwithproof\Hpcsched\FixedClock;
 use Somethingwithproof\Hpcsched\HealthWarnings;
 use Somethingwithproof\Hpcsched\Pages;
+use Somethingwithproof\Hpcsched\RunRepository;
+use Somethingwithproof\Hpcsched\Scheduler;
 use Somethingwithproof\Hpcsched\Schema;
 use Somethingwithproof\Hpcsched\Settings;
 
@@ -102,6 +105,34 @@ it('schedules due clusters scoped to the active remote data collector (Phase 3)'
 
 	expect(hpcsched_on_main_poller())->toBeTrue();
 });
+
+it('resumes polling after a clock rollback while respecting leases and backoff (REQ-FAIL-004)', function (
+	int $started, int $lease, int $backoff, array $due
+) {
+	$clock = new FixedClock(100000);
+	$rows  = $GLOBALS['__hpcsched_db_rows'];
+
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'FROM plugin_hpcsched_cluster' => [
+			['id' => 1, 'name' => 'demo', 'poller_id' => 1, 'admin_state' => 'enabled', 'transport' => 'commands', 'collect_interval' => 60],
+		],
+		'FROM plugin_hpcsched_run' => [
+			['cluster_id' => 1, 'started_at' => $started, 'lease_expires' => $lease, 'backoff_until' => $backoff],
+		],
+	];
+
+	try {
+		expect((new Scheduler(new ClusterRepository(false, $clock), new RunRepository(false, $clock), $clock))->due(1, 60))->toBe($due);
+	} finally {
+		$GLOBALS['__hpcsched_db_rows'] = $rows;
+	}
+})->with([
+	'released beyond allowance' => [100121, 0, 0, [1]],
+	'at the skew allowance'     => [100120, 0, 0, []],
+	'active lease'              => [100121, 100240, 0, []],
+	'rate limited'              => [100121, 0, 100181, []],
+	'new run just started'      => [100000, 0, 0, []],
+]);
 
 it('turns the memory limit off only when the prlimit path was saved empty', function () {
 	expect(Settings::fromRow(['hpcsched_prlimit' => ''])->prlimit)->toBe('')
