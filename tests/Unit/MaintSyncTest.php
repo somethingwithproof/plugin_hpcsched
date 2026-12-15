@@ -60,6 +60,75 @@ it('matches every node-matching fixture case identically to the specification', 
 	}
 });
 
+it('keeps a device ambiguous when it is also a candidate for another node', function () {
+	$devices = [
+		['id' => 11, 'hostname' => 'n01.a.example.org', 'description' => 'compute'],
+		['id' => 12, 'hostname' => 'n01.b.example.org', 'description' => 'compute'],
+		['id' => 13, 'hostname' => 'n01.c.example.org', 'description' => 'compute'],
+		['id' => 14, 'hostname' => 'n02.example.org', 'description' => 'other'],
+	];
+	$nodes = [
+		['name' => 'rack-c', 'hostname' => 'N01.C.EXAMPLE.ORG.', 'address' => 'n02.example.org'],
+		['name' => 'compute'],
+		['name' => 'n02', 'hostname' => 'n02.example.org'],
+	];
+
+	foreach ([$devices, array_reverse($devices)] as $hosts) {
+		$matches = (new NodeMatcher())->match($nodes, $hosts);
+
+		expect($matches['compute']->state)->toBe(NodeMatchState::Ambiguous)
+			->and($matches['compute']->tier)->toBe(NodeMatcher::TIER_DESCRIPTION)
+			->and($matches['rack-c']->state)->toBe(NodeMatchState::Ambiguous)
+			->and($matches['rack-c']->hostId)->toBeNull()
+			->and($matches['rack-c']->tier)->toBe(NodeMatcher::TIER_HOSTNAME)
+			->and($matches['n02']->hostId)->toBe(14);
+	}
+});
+
+it('withholds a description match when the device also matches a shared hostname or address', function (array $node, int $tier) {
+	$devices = [
+		['id' => 11, 'hostname' => '192.0.2.1', 'description' => 'gpu-a'],
+		['id' => 12, 'hostname' => '192.0.2.1', 'description' => 'gpu-b'],
+	];
+	$matches = (new NodeMatcher())->match([$node, ['name' => 'gpu-b']], $devices);
+
+	expect($matches['shared']->tier)->toBe($tier)
+		->and($matches['shared']->state)->toBe(NodeMatchState::Ambiguous)
+		->and($matches['gpu-b']->state)->toBe(NodeMatchState::Ambiguous)
+		->and($matches['gpu-b']->hostId)->toBeNull();
+})->with([
+	'hostname' => [['name' => 'shared', 'hostname' => '192.0.2.1'], NodeMatcher::TIER_HOSTNAME],
+	'address'  => [['name' => 'shared', 'address' => '192.0.2.1'], NodeMatcher::TIER_ADDRESS],
+]);
+
+it('does not schedule maintenance for an exact match shared with a short-name candidate', function () {
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'information_schema.TABLES'    => [['c' => 2]],
+		'FROM plugin_hpcsched_cluster' => [['id' => 1, 'name' => 'prod', 'admin_state' => 'enabled', 'transport' => 'commands']],
+		'FROM host' => [
+			['id' => 11, 'hostname' => 'n01.a.example.org', 'description' => 'rack a'],
+			['id' => 12, 'hostname' => 'n01.b.example.org', 'description' => 'rack b'],
+		],
+		'FROM plugin_hpcsched_node ' => [
+			['name' => 'n01', 'hostname' => 'n01', 'state' => 'idle', 'raw_state' => 'IDLE'],
+			['name' => 'gpu', 'hostname' => 'n01.a.example.org', 'state' => 'drained', 'raw_state' => 'IDLE+DRAIN'],
+		],
+	];
+
+	$result = hpcsched_maint_synchronizer()->apply();
+
+	expect($result['errors'])->toBe([])
+		->and($result['plan']->actions)->toBe([])
+		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+
+	array_shift($GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node ']);
+	$actions = hpcsched_maint_synchronizer()->plan()->actions;
+
+	expect($actions)->toHaveCount(1)
+		->and($actions[0]->hostId)->toBe(11);
+});
+
 it('expands bounded Slurm hostlist expressions safely', function () {
 	expect(HostList::expand(''))->toBe([])
 		->and(HostList::expand('n01,n02'))->toBe(['n01', 'n02'])
