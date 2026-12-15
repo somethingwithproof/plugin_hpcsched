@@ -166,9 +166,9 @@ final class ClusterSeries {
 
 	/**
 	 * The device's stored rows, from the cache while it is younger than
-	 * CACHE_SECONDS. Counts are read only for a section usable at read
-	 * time: one that is not cannot become usable again until the next
-	 * collection, which a later read picks up.
+	 * CACHE_SECONDS. A future observation can enter the clock skew
+	 * allowance during that window. Cache its counts with the snapshot
+	 * and let load() decide when they can be served.
 	 *
 	 * @return array{at: int, cluster: ?Cluster, sections: array<string, SectionRecord>, partitions: list<string>, jobs: array<string, array<string, int>>, nodes: array<string, array<string, int>>}
 	 */
@@ -185,11 +185,24 @@ final class ClusterSeries {
 		if ($cluster !== null) {
 			$raw['sections']   = $this->series->sections($cluster->id);
 			$raw['partitions'] = $this->series->partitions($cluster->id);
-			$raw['jobs']       = ClusterValues::usable($cluster, $raw['sections'], Section::Jobs, $this->evaluator, $this->pollerInterval) ? $this->series->jobs($cluster->id) : [];
-			$raw['nodes']      = ClusterValues::usable($cluster, $raw['sections'], Section::Nodes, $this->evaluator, $this->pollerInterval) ? $this->series->nodes($cluster->id) : [];
+			$raw['jobs']       = $this->shouldCache($cluster, $raw['sections'], Section::Jobs, $now) ? $this->series->jobs($cluster->id) : [];
+			$raw['nodes']      = $this->shouldCache($cluster, $raw['sections'], Section::Nodes, $now) ? $this->series->nodes($cluster->id) : [];
 		}
 
 		return $this->cache[$hostId] = $raw;
+	}
+
+	/**
+	 * @param array<string, SectionRecord> $sections
+	 */
+	private function shouldCache(Cluster $cluster, array $sections, Section $section, int $now): bool {
+		$record = $sections[$section->value] ?? null;
+
+		if ($record !== null && $record->observedAt > $now) {
+			return $record->state === SectionState::Completed;
+		}
+
+		return ClusterValues::usable($cluster, $sections, $section, $this->evaluator, $this->pollerInterval);
 	}
 
 	/**
