@@ -88,7 +88,11 @@ final class NodeMatcher {
 		}
 
 		/** @var array<string, array{state: NodeMatchState, device: ?int, tier: ?int}> $candidates */
-		$candidates = [];
+		$candidates            = [];
+		$claims                = [];
+		$ambiguousHosts        = [];
+		$ambiguousDescriptions = [];
+		$ambiguousLabels       = [];
 
 		foreach ($unique as $name => $node) {
 			$nameKey  = (string) $name;
@@ -102,13 +106,13 @@ final class NodeMatcher {
 			$tier1 = $byHost[$host] ?? [];
 
 			if ($tier1 !== []) {
-				$resolved = self::resolveTier(self::TIER_HOSTNAME, $tier1);
+				$resolved = self::resolveTier(self::TIER_HOSTNAME, $tier1, $ambiguousHosts, $host);
 			} else {
 				$addr  = $rawAddr !== '' ? self::norm($rawAddr) : $host;
 				$tier2 = $byHost[$addr] ?? [];
 
 				if ($tier2 !== []) {
-					$resolved = self::resolveTier(self::TIER_ADDRESS, $tier2);
+					$resolved = self::resolveTier(self::TIER_ADDRESS, $tier2, $ambiguousHosts, $addr);
 				} else {
 					$normName = self::norm($nameKey);
 					$descA    = $byDesc[$normName] ?? [];
@@ -116,7 +120,7 @@ final class NodeMatcher {
 					$tier3    = $descA === [] ? $descB : ($descB === [] ? $descA : array_values(array_unique(array_merge($descA, $descB))));
 
 					if ($tier3 !== []) {
-						$resolved = self::resolveTier(self::TIER_DESCRIPTION, $tier3);
+						$resolved = self::resolveTier(self::TIER_DESCRIPTION, $tier3, $ambiguousDescriptions, $normName, $host);
 					} elseif (!self::isIp($host)) {
 						$short  = str_contains($host, '.') ? explode('.', $host, 2)[0] : $host;
 						$shortA = $byShort[$short] ?? [];
@@ -124,29 +128,36 @@ final class NodeMatcher {
 						$tier4  = $shortA === [] ? $shortB : ($shortB === [] ? $shortA : array_values(array_unique(array_merge($shortA, $shortB))));
 
 						if ($tier4 !== []) {
-							$resolved = self::resolveTier(self::TIER_SHORT, $tier4);
+							$resolved = self::resolveTier(self::TIER_SHORT, $tier4, $ambiguousLabels, $short);
 						}
 					}
 				}
 			}
 
 			$candidates[$nameKey] = $resolved;
-		}
 
-		/** @var array<int, list<string>> $claims */
-		$claims = [];
-
-		foreach ($candidates as $name => $cand) {
-			if ($cand['state'] === NodeMatchState::Proposed && $cand['device'] !== null) {
-				$claims[$cand['device']][] = (string) $name;
+			if ($resolved['device'] !== null) {
+				$id          = $resolved['device'];
+				$claims[$id] = ($claims[$id] ?? 0) + 1;
 			}
 		}
 
-		foreach ($claims as $claimants) {
-			if (count($claimants) > 1) {
-				foreach ($claimants as $name) {
-					$tier              = $candidates[$name]['tier'];
-					$candidates[$name] = ['state' => NodeMatchState::Ambiguous, 'device' => null, 'tier' => $tier];
+		// Each index bucket stops at two IDs. Check the winning keys once per
+		// device so even the third candidate can invalidate another proposal.
+		if ($claims !== [] && ($ambiguousHosts !== [] || $ambiguousDescriptions !== [] || $ambiguousLabels !== [])) {
+			foreach ($devices as $device) {
+				$id = $device['id'];
+
+				if (!isset($claims[$id])) {
+					continue;
+				}
+
+				$host = self::norm($device['hostname']);
+
+				if (isset($ambiguousHosts[$host])
+					|| isset($ambiguousDescriptions[self::norm($device['description'])])
+					|| ($ambiguousLabels !== [] && isset($ambiguousLabels[self::shortLabel($host) ?? $host]))) {
+					$claims[$id]++;
 				}
 			}
 		}
@@ -154,6 +165,11 @@ final class NodeMatcher {
 		$result = [];
 
 		foreach ($candidates as $name => $cand) {
+			if ($cand['device'] !== null && $claims[$cand['device']] > 1) {
+				$cand['state']  = NodeMatchState::Ambiguous;
+				$cand['device'] = null;
+			}
+
 			$nameKey          = (string) $name;
 			$result[$nameKey] = new NodeMatch($nameKey, $cand['state'], $cand['device'], $cand['tier']);
 		}
@@ -165,14 +181,22 @@ final class NodeMatcher {
 	 * Convert a non-empty deduplicated candidate ID list for one matching tier
 	 * into a Proposed or Ambiguous candidate record.
 	 *
-	 * @param int            $tier matched tier constant
+	 * @param int                 $tier matched tier constant
 	 * @param non-empty-list<int> $ids matched Cacti device IDs
+	 * @param array<string, true> $ambiguousKeys keys claimed by nodes with multiple candidates
+	 * @param string              ...$keys lookup keys at this tier
 	 *
 	 * @return array{state: NodeMatchState, device: ?int, tier: int}
 	 */
-	private static function resolveTier(int $tier, array $ids): array {
+	private static function resolveTier(int $tier, array $ids, array &$ambiguousKeys, string ...$keys): array {
 		if (count($ids) === 1) {
 			return ['state' => NodeMatchState::Proposed, 'device' => $ids[0], 'tier' => $tier];
+		}
+
+		foreach ($keys as $key) {
+			if ($key !== '') {
+				$ambiguousKeys[$key] = true;
+			}
 		}
 
 		return ['state' => NodeMatchState::Ambiguous, 'device' => null, 'tier' => $tier];
