@@ -162,6 +162,7 @@ switch ($action) {
 
 		break;
 	case 'remove_node_devices':
+		require_once($config['base_path'] . '/lib/api_data_source.php');
 		require_once($config['base_path'] . '/lib/api_graph.php');
 		require_once($config['base_path'] . '/lib/api_device.php');
 		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
