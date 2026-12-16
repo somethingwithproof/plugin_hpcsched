@@ -96,7 +96,7 @@ final class SlurmBackend implements Backend {
 			$since  = $this->transport->since($section, $stored, $this->release, $this->clock->now());
 
 			try {
-				$doc     = SlurmJson::decode($this->transport->fetch($section, $parser, $deadline, $since));
+				$doc     = SlurmJson::decode($this->transport->fetch($section, $parser, $deadline, $since), $section);
 				$release = $release !== '' ? $release : SlurmJson::release($doc);
 
 				$parsed = match ($section) {

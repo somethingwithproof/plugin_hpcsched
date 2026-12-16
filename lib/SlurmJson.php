@@ -40,8 +40,27 @@ final class SlurmJson {
 	 *
 	 * @throws TransportError
 	 */
-	public static function decode(string $json): array {
+	public static function decode(string $json, ?Section $section = null): array {
 		try {
+			// Associative decoding turns {} and objects with sequential numeric
+			// keys into lists. Maint would treat omitted records as removals.
+			// Release this shape check before allocating the parser's arrays.
+			if ($section === null || $section === Section::Nodes || $section === Section::Reservations) {
+				$raw = json_decode($json, false, self::DEPTH, JSON_THROW_ON_ERROR);
+
+				if (!$raw instanceof \stdClass) {
+					throw new TransportError(ErrorClass::Malformed, 'not an object');
+				}
+
+				foreach ($section === null ? ['nodes', 'reservations'] : [$section->value] as $key) {
+					if (isset($raw->$key) && !is_array($raw->$key) && (array) ($raw->errors ?? []) === []) {
+						throw new TransportError(ErrorClass::Malformed, "no $key list");
+					}
+				}
+
+				unset($raw);
+			}
+
 			$doc = json_decode($json, true, self::DEPTH, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
 		} catch (\JsonException) {
 			throw new TransportError(ErrorClass::Malformed, 'json');
@@ -88,7 +107,13 @@ final class SlurmJson {
 			throw new TransportError(ErrorClass::Malformed, "no $key list");
 		}
 
-		return array_values(array_filter($list, 'is_array'));
+		$records = array_filter($list, 'is_array');
+
+		if (($key === 'nodes' || $key === 'reservations') && count($records) !== count($list)) {
+			throw new TransportError(ErrorClass::Malformed, "invalid $key record");
+		}
+
+		return array_values($records);
 	}
 
 	/**
