@@ -60,7 +60,14 @@ final class MaintSynchronizer {
 	 */
 	public function plan(?int $clusterId = null): MaintSyncPlan {
 		$available = $this->maint->maintTablesAvailable();
-		$warnings  = [];
+
+		return $this->maint->readPlan(fn (): MaintSyncPlan => $this->buildPlan($clusterId, $available))
+			?? new MaintSyncPlan(false, [], ['Cannot read a consistent scheduler snapshot. Retry synchronization.']);
+	}
+
+	/** Use the same read transaction for clusters, section metadata and scheduler rows. */
+	private function buildPlan(?int $clusterId, bool $available): MaintSyncPlan {
+		$warnings = [];
 
 		if (!$available) {
 			$warnings[] = 'Cacti Maint plugin tables (plugin_maint_schedules, plugin_maint_hosts) are not installed; apply will be refused.';
@@ -87,6 +94,8 @@ final class MaintSynchronizer {
 			$reservations = $cluster->reservations ? $this->nodeMaps->clusterReservations($cluster->id) : [];
 			$required     = $cluster->reservations ? [Section::Nodes, Section::Reservations] : [Section::Nodes];
 
+			$snapshot = ['updatedAt' => $cluster->updatedAt, 'interval' => $this->pollerInterval, 'sections' => []];
+
 			foreach ($required as $section) {
 				$record = $sections[$section->value] ?? null;
 				$count  = $section === Section::Nodes ? count($nodes) : count($reservations);
@@ -95,10 +104,15 @@ final class MaintSynchronizer {
 				// edit. An uncertain snapshot cannot renew or remove a window.
 				if ($record === null || $record->records !== $count || $record->observedAt <= $cluster->updatedAt
 					|| !ClusterValues::usable($cluster, $sections, $section, $evaluator, $this->pollerInterval)) {
-					$warnings[] = sprintf('Cluster %s has a stale, unavailable or incomplete %s section. Skipping maintenance changes for this cluster.', $cluster->name, $section->value);
+					$warnings[] = sprintf(
+						'Skipping cluster %s. The %s section is stale, unavailable or incomplete.',
+						$cluster->name, $section->value,
+					);
 
 					continue 2;
 				}
+
+				$snapshot['sections'][$section->value] = $record;
 			}
 
 			$savedMaps    = $this->nodeMaps->mappings($cluster->id);
@@ -109,6 +123,7 @@ final class MaintSynchronizer {
 			/** @var array<string, array{name: string, start: int, end: int}> $reservedNodes */
 			$reservedNodes         = [];
 			$incompleteReservation = false;
+			$needsRenewal          = false;
 
 			foreach ($reservations as $res) {
 				if (!self::isMaintReservation($res['flags'])) {
@@ -139,6 +154,8 @@ final class MaintSynchronizer {
 					continue;
 				}
 
+				$needsRenewal = $needsRenewal || $end > $now + $this->drainHorizon;
+
 				foreach ($expansion['nodes'] as $nodeName) {
 					if (!isset($reservedNodes[$nodeName]) || $end > $reservedNodes[$nodeName]['end']) {
 						$reservedNodes[$nodeName] = ['name' => $res['name'], 'start' => $start, 'end' => $end];
@@ -148,6 +165,14 @@ final class MaintSynchronizer {
 
 			if ($incompleteReservation) {
 				continue;
+			}
+
+			if ($needsRenewal) {
+				$warnings[] = sprintf(
+					'Cluster %s has a reservation longer than %d seconds. Repeat sync-maint --apply before expiry. '
+					. 'Collection alone does not renew maintenance.',
+					$cluster->name, $this->drainHorizon,
+				);
 			}
 
 			$activeNodes  = [];
@@ -165,6 +190,7 @@ final class MaintSynchronizer {
 						$actions[] = new MaintAction(
 							operation: 'remove',
 							clusterId: $cluster->id,
+							snapshot: $snapshot,
 							nodeName: $name,
 							hostId: $link['host_id'],
 							reasonKind: $link['reason_kind'],
@@ -190,6 +216,7 @@ final class MaintSynchronizer {
 					$actions[] = new MaintAction(
 						operation: 'create',
 						clusterId: $cluster->id,
+						snapshot: $snapshot,
 						nodeName: $name,
 						hostId: $hostId,
 						reasonKind: $desired['kind'],
@@ -215,6 +242,7 @@ final class MaintSynchronizer {
 						$actions[] = new MaintAction(
 							operation: 'update',
 							clusterId: $cluster->id,
+							snapshot: $snapshot,
 							nodeName: $name,
 							hostId: $hostId,
 							reasonKind: $desired['kind'],
@@ -233,6 +261,7 @@ final class MaintSynchronizer {
 					$actions[] = new MaintAction(
 						operation: 'remove',
 						clusterId: $cluster->id,
+						snapshot: $snapshot,
 						nodeName: (string) $name,
 						hostId: $link['host_id'],
 						reasonKind: $link['reason_kind'],
@@ -257,7 +286,7 @@ final class MaintSynchronizer {
 		$plan = $this->plan($clusterId);
 
 		if (!$plan->maintAvailable) {
-			return ['applied' => 0, 'errors' => ['Cacti Maint plugin tables are not installed'], 'plan' => $plan];
+			return ['applied' => 0, 'errors' => [$plan->warnings[0]], 'plan' => $plan];
 		}
 
 		$applied = 0;

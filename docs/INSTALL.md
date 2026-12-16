@@ -135,6 +135,29 @@ The [fixture measurements](PLAN.md#performance) cover up to 10,000 nodes,
 100,000 jobs and eight partitions. Check the device preview for graph
 and data source counts, then measure a poll cycle at your site's load.
 
+## Preview and renew maintenance
+
+Collection updates the scheduler snapshot. It does not write or renew
+Maint schedules. With Maint installed, preview the mappings, device IDs
+and times before enabling any changes. Replace `1` with the cluster ID.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php sync-maint --cluster=1 --dry-run --format=json
+```
+
+Review the actions, including any DOWN nodes, and the warnings. To opt in,
+replace `--dry-run` with `--apply`. The command rebuilds the plan from the latest
+stored snapshot before each apply. Run one copy at a time, for example
+every five minutes after collection. Monitor the exit code, `errors`,
+`warnings` and actual end times in Maint. A zero exit code can include a skipped cluster.
+
+The default horizon is one hour, including for multi-day reservations.
+A shorter reservation ends at its scheduled time. If collection stops or
+the apply job fails to run again, existing windows expire and notifications
+can resume during a reservation. Investigate missing or stale sections
+before retrying. A row count mismatch after an upgrade can require a
+fresh collection because an unchanged response preserves the old count.
+
 ## Upgrade
 
 Back up the Cacti database and the previous plugin directory together.

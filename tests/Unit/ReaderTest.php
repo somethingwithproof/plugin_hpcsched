@@ -136,6 +136,41 @@ it('writes a whole snapshot in one transaction and records the run', function ()
 	}
 });
 
+it('records the persisted node and reservation counts after duplicate names collapse', function () {
+	$responses = hpcsched_fixture_responses();
+
+	foreach (['nodes', 'reservations'] as $section) {
+		$path = "/$section/";
+		$body = json_decode($responses[$path]->body, true, 512, JSON_THROW_ON_ERROR);
+		$body[$section][] = $body[$section][0];
+		$responses[$path] = new HttpResponse(200, [], json_encode($body, JSON_THROW_ON_ERROR));
+	}
+
+	// The unique keys keep one row for each name, including the repeated ones.
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node WHERE cluster_id'] = [['c' => '8']];
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_reservation WHERE cluster_id'] = [['c' => '2']];
+	$run = hpcsched_reader_for($responses, new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
+	$counts = [];
+
+	foreach ($GLOBALS['__hpcsched_db_exec'] as $statement) {
+		if (str_starts_with($statement['sql'], 'INSERT INTO plugin_hpcsched_section')) {
+			$counts[$statement['params'][1]] = $statement['params'][4];
+		}
+	}
+
+	expect($run->outcome)->toBe(RunOutcome::Completed)
+		->and($counts)->toBe(['jobs' => 67, 'nodes' => 8, 'partitions' => 2, 'reservations' => 2, 'shares' => 3]);
+});
+
+it('rolls back a snapshot when the stored node count cannot be read', function () {
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node WHERE cluster_id'] = [['c' => false]];
+	$run = hpcsched_reader_for(hpcsched_fixture_responses(), new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
+
+	expect($run->outcome)->toBe(RunOutcome::Failed)
+		->and(hpcsched_sql())->toContain('ROLLBACK')
+		->and(hpcsched_sql())->not->toContain('COMMIT');
+});
+
 it('keeps a failed section\'s previous rows and marks it failed', function () {
 	$responses            = hpcsched_fixture_responses();
 	$responses['/nodes/'] = new HttpResponse(500, [], '');
@@ -386,6 +421,7 @@ describe('discovered parser and conditional reads (REQ-REST-002, REQ-REST-005)',
 			->and(array_filter($sql, static fn (string $q): bool => str_contains($q, 'plugin_hpcsched_node ') || str_contains($q, 'plugin_hpcsched_node_count')))->toBe([])
 			->and(in_array('DELETE FROM plugin_hpcsched_job_count WHERE cluster_id = ?', $sql, true))->toBeTrue()
 			->and($update)->toHaveCount(1)
+			->and($update[0]['sql'])->not->toContain('records')
 			->and($update[0]['params'])->toBe(['completed', 100000, 100000, 60, 1, 'nodes']);
 	})->with(['previous interval' => [99940], 'at the skew allowance' => [100120]]);
 });

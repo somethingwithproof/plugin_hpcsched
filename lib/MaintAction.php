@@ -36,6 +36,7 @@ final readonly class MaintAction {
 	 * @param int $startTime
 	 * @param int $endTime
 	 * @param int $scheduleId
+	 * @param ?array{updatedAt: int, interval: int, sections: array<string, SectionRecord>} $snapshot
 	 */
 	public function __construct(
 		public string $operation,
@@ -47,6 +48,7 @@ final readonly class MaintAction {
 		public int $startTime,
 		public int $endTime,
 		public int $scheduleId = 0,
+		public ?array $snapshot = null,
 	) {
 	}
 

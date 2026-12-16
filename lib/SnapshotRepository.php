@@ -118,10 +118,28 @@ final class SnapshotRepository {
 		}
 
 		if ($outcome->state === SectionState::Completed) {
+			$records = $outcome->records;
+
+			// Maint compares these counts with stored rows. Let the database
+			// resolve duplicate names under the table's own collation.
+			if ($section === Section::Nodes || $section === Section::Reservations) {
+				$table = $section === Section::Nodes ? 'plugin_hpcsched_node' : 'plugin_hpcsched_reservation';
+
+				try {
+					$records = Row::count(db_fetch_cell_prepared("SELECT COUNT(*) FROM $table WHERE cluster_id = ?", [$clusterId], '', true, $this->connection));
+				} catch (DatabaseError) {
+					return false;
+				}
+
+				if (!$this->inTransaction()) {
+					return false;
+				}
+			}
+
 			return db_execute_prepared('INSERT INTO plugin_hpcsched_section (cluster_id, section, state, error_class, attempted_at, records, observed_at, ingested_at, collect_interval)
 				VALUES (?, ?, ?, \'\', ?, ?, ?, ?, ?)
 				ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = \'\', attempted_at = VALUES(attempted_at), records = VALUES(records),
-					observed_at = VALUES(observed_at), ingested_at = VALUES(ingested_at), collect_interval = VALUES(collect_interval)', array_merge([$clusterId, $section->value, $outcome->state->value, $now, $outcome->records], $stamps), true, $this->connection) !== false;
+					observed_at = VALUES(observed_at), ingested_at = VALUES(ingested_at), collect_interval = VALUES(collect_interval)', array_merge([$clusterId, $section->value, $outcome->state->value, $now, $records], $stamps), true, $this->connection) !== false;
 		}
 
 		// The rows and their times stay as the last completed read left them.

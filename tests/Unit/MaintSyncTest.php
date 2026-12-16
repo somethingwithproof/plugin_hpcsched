@@ -130,7 +130,7 @@ it('does not schedule maintenance for an exact match shared with a short-name ca
 
 	expect($result['errors'])->toBe([])
 		->and($result['plan']->actions)->toBe([])
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	array_shift($GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node ']);
 	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section'][0]['records'] = 1;
@@ -227,7 +227,7 @@ it('plans create, update, and removal of hpcsched-managed Maint windows without 
 	}
 
 	expect($plan->maintAvailable)->toBeTrue()
-		->and($plan->warnings)->toBe([])
+		->and($plan->warnings[0])->toContain('Collection alone does not renew maintenance')
 		->and(array_keys($byNode))->toEqualCanonicalizing(['n01', 'n02', 'n03', 'n04'])
 		->and($byNode['n01']->operation)->toBe('create')
 		->and($byNode['n01']->reasonKind)->toBe('drain')
@@ -327,6 +327,84 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 	return $sync;
 }
 
+it('refuses maintenance writes when the snapshot changes before the action', function (string $change) {
+	$now  = 1800000000;
+	$sync = hpcsched_maint_fixture(new FixedClock($now));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_maint_link'][] = [
+		'node_name' => 'gone', 'host_id' => 13, 'schedule_id' => 503, 'reason_kind' => 'drain',
+		'source_ref' => 'slurm:drain', 'start_time' => $now - 90, 'end_time' => $now + 300,
+	];
+
+	if ($change === 'failed lock read') {
+		$rows = ['FROM plugin_hpcsched_section WHERE cluster_id = ? FOR UPDATE' => false] + $rows;
+	} elseif ($change === 'controller') {
+		$current = $rows['FROM plugin_hpcsched_cluster'];
+		$current[0]['updated_at'] = $now + 1;
+		$rows = ['FROM plugin_hpcsched_cluster WHERE id = ? FOR UPDATE' => $current] + $rows;
+	} else {
+		$current = hpcsched_maint_sections($now, 2, 1);
+		$current[$change === 'nodes' ? 0 : 1]['observed_at']++;
+		$rows = ['FROM plugin_hpcsched_section WHERE cluster_id = ? FOR UPDATE' => $current] + $rows;
+	}
+
+	$outcome = $sync->apply();
+	expect(array_column($outcome['plan']->actions, 'operation'))->toBe(['update', 'create', 'remove'])
+		->and($outcome['applied'])->toBe(0)
+		->and($outcome['errors'])->not->toBeEmpty()
+		->and(hpcsched_maint_writes())->toBe([]);
+
+	$sql = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
+	expect(array_count_values($sql)['ROLLBACK'])->toBe(array_count_values($sql)['BEGIN'])
+		->and($sql)->not->toContain('COMMIT');
+})->with(['controller', 'nodes', 'reservations', 'failed lock read']);
+
+it('refuses a plan if a consistent scheduler snapshot cannot be read', function () {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_fail'] = ['SET TRANSACTION'];
+
+	try {
+		$outcome = $sync->apply();
+		expect($outcome['applied'])->toBe(0)
+			->and($outcome['errors'][0])->toContain('snapshot')
+			->and($outcome['plan']->actions)->toBe([])
+			->and(hpcsched_maint_writes())->toBe([]);
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
+});
+
+it('rolls back a failed section read during planning', function () {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section'] = false;
+
+	$outcome = $sync->apply();
+	expect($outcome['applied'])->toBe(0)
+		->and($outcome['errors'][0])->toContain('snapshot')
+		->and(hpcsched_maint_writes())->toBe([])
+		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toContain('ROLLBACK');
+});
+
+it('discards a plan if the transaction ends during the read', function () {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_in_tx'] = [0];
+
+	try {
+		$outcome = $sync->apply();
+		expect($outcome['applied'])->toBe(0)
+			->and($outcome['errors'][0])->toContain('snapshot')
+			->and(hpcsched_maint_writes())->toBe([]);
+	} finally {
+		$GLOBALS['__hpcsched_in_tx'] = [];
+	}
+});
+
+function hpcsched_maint_writes(): array {
+	return array_values(array_diff(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'), [
+		'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'BEGIN', 'COMMIT', 'ROLLBACK',
+	]));
+}
+
 it('respects a short drain horizon when a reservation ends', function () {
 	$now  = 1800000000;
 	$sync = hpcsched_maint_fixture(new FixedClock($now), 240);
@@ -353,8 +431,10 @@ it('does not rewrite a long reservation just because its renewal horizon moved',
 	];
 
 	$clock->advance(1);
-	expect($sync->apply()['applied'])->toBe(0)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+	$replay = $sync->apply();
+	expect($replay['plan']->warnings[0])->toContain('sync-maint --apply')
+		->and($replay['applied'])->toBe(0)
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	$clock->advance(3100);
 	expect($sync->plan()->actions)->toBe([]);
@@ -379,7 +459,7 @@ it('distinguishes lost rows from a cancelled reservation and an empty cluster', 
 
 	$rows['FROM plugin_hpcsched_reservation'] = [];
 	expect($sync->apply()['applied'])->toBe(0)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	$rows['FROM plugin_hpcsched_section'] = hpcsched_maint_sections($now, 2, 0);
 	$plan = $sync->plan();
@@ -388,7 +468,7 @@ it('distinguishes lost rows from a cancelled reservation and an empty cluster', 
 
 	$rows['FROM plugin_hpcsched_node '] = [];
 	expect($sync->apply()['applied'])->toBe(0)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	$rows['FROM plugin_hpcsched_section'] = hpcsched_maint_sections($now, 0, 0);
 	expect(array_column($sync->plan()->actions, 'operation'))->toBe(['remove', 'remove']);
@@ -415,19 +495,19 @@ it('leaves owned windows to expire when the maintenance snapshot is unusable', f
 	expect($result['applied'])->toBe(0)
 		->and($result['plan']->actions)->toBe([])
 		->and($result['plan']->warnings[0])->toContain($section === 0 ? 'nodes' : 'reservations')
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	// A completed section is still usable at exactly three intervals.
 	$sections = hpcsched_maint_sections($now, 2, 1);
 	$clock->advance(180);
 	$plan = $sync->plan();
 	expect(array_column($plan->actions, 'operation'))->toBe(['update', 'create'])
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 
 	// Apply rechecks freshness even when the preview was usable.
 	$clock->advance(1);
 	expect($sync->apply()['applied'])->toBe(0)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 })->with([
 	'stopped reader' => ['completed', 181, 0],
 	'failed nodes with retained rows' => ['failed', 10, 0],
@@ -489,7 +569,7 @@ it('refuses Maint sync apply cleanly when Cacti Maint plugin tables are absent',
 
 	expect($applied['applied'])->toBe(0)
 		->and($applied['errors'])->not->toBeEmpty()
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+		->and(hpcsched_maint_writes())->toBe([]);
 });
 
 it('aggregates account-level fair-share summaries without exposing user rows', function () {
