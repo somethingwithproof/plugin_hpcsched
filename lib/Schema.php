@@ -45,6 +45,8 @@ final class Schema {
 		'config_settings'            => 'hpcsched_config_settings',
 		'draw_navigation_text'       => 'hpcsched_draw_navigation_text',
 		'poller_bottom'              => 'hpcsched_poller_bottom',
+		'api_device_save'            => 'hpcsched_api_device_save',
+		'api_device_new'             => 'hpcsched_api_device_new',
 		'device_remove'              => 'hpcsched_device_remove',
 		'replicate_out'              => 'hpcsched_replicate_out',
 		'abilities_register'         => 'hpcsched_abilities_register',

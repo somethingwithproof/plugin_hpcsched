@@ -182,13 +182,26 @@ Keep confirmation out of scheduled jobs.
 
 ### Review a renamed node or a different controller
 
+When you edit a device in Cacti, a new hostname clears its confirmed
+node associations, including manual confirmations. Changing only the
+description clears confirmations that relied on that description.
+The comparison ignores case and trailing dots. Existing maintenance
+windows keep their expiry times. Preview and confirm the new matches
+before the next scheduled sync.
+
+If the Cacti log reports that the plugin could not check the device or
+clear its mappings, pause `sync-maint`. The device edit can succeed while
+the old confirmation remains. Check the stored hostname and description
+against the preview. Resume only when every confirmed pair is correct.
+Review mappings manually after edits that bypass Cacti’s save hooks.
+
 A missing node retains its mapping. If a new name conflicts with the old
 one, verify the rename in Slurm and Cacti, including capitalization. For a
 mapping confirmed with this CLI or an empty automatic mapping left by a
-controller change, preview retirement of the absent name. If it still
-owns a live window, wait for expiry. Retirement stops if the plugin
-cannot verify the schedule and device. Do not retire a name during a
-temporary collection outage.
+controller change or device rename, preview retirement of the absent
+name. If it still owns a live window, wait for expiry. Retirement stops
+if the plugin cannot verify the schedule and device. Do not retire a
+name during a temporary collection outage.
 
 ```sh
 php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --format=json

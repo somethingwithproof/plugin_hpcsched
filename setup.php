@@ -466,6 +466,31 @@ function hpcsched_device_access(): \Somethingwithproof\Hpcsched\DeviceAccess {
 	);
 }
 
+/** Share the original device names between Cacti's two save hooks for this request. */
+function hpcsched_device_mappings(): \Somethingwithproof\Hpcsched\NodeMapRepository {
+	static $maps;
+
+	return $maps ??= new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
+}
+
+/** Cacti calls api_device_save before writing the device. A save can still fail. */
+function hpcsched_api_device_save(mixed $device): mixed {
+	if (hpcsched_boot() && is_array($device)) {
+		hpcsched_device_mappings()->rememberDevice(\Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1));
+	}
+
+	return $device;
+}
+
+/** Cacti also calls api_device_new after successful edits to existing devices. */
+function hpcsched_api_device_new(mixed $device): mixed {
+	if (hpcsched_boot() && is_array($device)) {
+		hpcsched_device_mappings()->releaseRenamedDevice(\Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1));
+	}
+
+	return $device;
+}
+
 /**
  * device_remove hook: a deleted device no longer carries a cluster. The
  * cluster and its snapshot stay, and other devices are untouched.

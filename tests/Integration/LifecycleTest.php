@@ -38,7 +38,7 @@ const HPCSCHED_TABLES = [
 	'plugin_hpcsched_share',
 ];
 
-const HPCSCHED_HOOKS = ['abilities_register', 'api_register_resources', 'auth_alternate_realms', 'casc_register_providers', 'config_arrays', 'config_settings', 'device_remove', 'doctor_register_checks', 'doctor_register_debug_info', 'draw_navigation_text', 'poller_bottom', 'replicate_out'];
+const HPCSCHED_HOOKS = ['abilities_register', 'api_device_new', 'api_device_save', 'api_register_resources', 'auth_alternate_realms', 'casc_register_providers', 'config_arrays', 'config_settings', 'device_remove', 'doctor_register_checks', 'doctor_register_debug_info', 'draw_navigation_text', 'poller_bottom', 'replicate_out'];
 
 const HPCSCHED_T = 1800000000;
 
@@ -79,6 +79,22 @@ it('clears only the node mappings for devices removed through Cacti (REQ-MAP-004
 		->and($result['single'])->toBe(array_diff_key($before, ['n01' => true]))
 		->and($result['bulk'])->toBe(['n04' => $before['n04']])
 		->and($result['remaining'])->toBe([$before['n04']['host_id']]);
+});
+
+it('clears only mappings affected by a saved device rename (REQ-MAP-004)', function () {
+	lifecycle('install');
+	lifecycle('enable');
+	lifecycle('seed');
+
+	$result = lifecycle('rename_node_devices')['result'];
+	$before = $result['before'];
+	$released = ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'];
+
+	expect(array_keys($before))->toBe(['n01', 'n02', 'n03', 'n04'])
+		->and($result['label'])->toBe($before)
+		->and($result['hostname'])->toBe(array_replace($before, ['n02' => $released]))
+		->and($result['description'])->toBe(array_replace($before, ['n02' => $released, 'n03' => $released]))
+		->and($result['link'])->toBe(1);
 });
 
 it('releases only CLI confirmations when the saved controller changes', function () {

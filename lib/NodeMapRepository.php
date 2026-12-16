@@ -26,6 +26,9 @@ namespace Somethingwithproof\Hpcsched;
  * @phpstan-import-type ExpiredLink from NodeMappingPlan
  */
 final class NodeMapRepository {
+	/** @var array<int, array{hostname: string, description: string}> */
+	private array $beforeSave = [];
+
 	/**
 	 * Construct a new NodeMapRepository instance.
 	 *
@@ -356,6 +359,68 @@ final class NodeMapRepository {
 			true,
 			$this->connection,
 		) !== false;
+	}
+
+	/**
+	 * Compare persisted names because other hooks may change the save payload.
+	 *
+	 * @return array{hostname: string, description: string}|null
+	 */
+	private function deviceNames(int $hostId): ?array {
+		$row = db_fetch_row_prepared('SELECT hostname, description FROM host WHERE id = ?', [$hostId], true, $this->connection);
+
+		if (!is_array($row)) {
+			Log::error(sprintf('Cannot check device %d for renamed node mappings', $hostId));
+
+			return null;
+		}
+
+		return $row === [] ? null : [
+			'hostname'    => NodeMatcher::norm(Row::string($row, 'hostname')),
+			'description' => NodeMatcher::norm(Row::string($row, 'description')),
+		];
+	}
+
+	/** A retry replaces any previous snapshot left by a failed save. */
+	public function rememberDevice(int $hostId): void {
+		if ($hostId > 0) {
+			unset($this->beforeSave[$hostId]);
+			$names = $this->deviceNames($hostId);
+
+			if ($names !== null) {
+				$this->beforeSave[$hostId] = $names;
+			}
+		}
+	}
+
+	/** Keep the row so an absent node's expired Maint link can still be retired. */
+	public function releaseRenamedDevice(int $hostId): void {
+		$before = $this->beforeSave[$hostId] ?? null;
+		unset($this->beforeSave[$hostId]);
+
+		if ($before === null) {
+			return;
+		}
+
+		$after = $this->deviceNames($hostId);
+
+		if ($after === null || $after === $before) {
+			return;
+		}
+
+		$sql = "UPDATE plugin_hpcsched_node_map
+			SET host_id = 0, match_tier = 0, match_state = 'unmatched', source = 'auto', updated_at = ?
+			WHERE host_id = ? AND match_state = 'confirmed'";
+		$params = [$this->clock->now(), $hostId];
+
+		if ($before['hostname'] === $after['hostname']) {
+			$sql .= ' AND match_tier = ?';
+			$params[] = NodeMatcher::TIER_DESCRIPTION;
+		}
+
+		if (!db_execute_prepared($sql, $params, true, $this->connection)) {
+			Log::error(sprintf('Cannot clear node mappings for renamed device %d', $hostId));
+		}
 	}
 
 	/**
