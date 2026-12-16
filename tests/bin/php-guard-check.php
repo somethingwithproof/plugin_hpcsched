@@ -57,7 +57,7 @@ function guard_state() {
 		'status' => db_fetch_cell("SELECT status FROM plugin_config WHERE directory = 'hpcsched'"),
 		'hooks'  => (int) db_fetch_cell("SELECT COUNT(*) FROM plugin_hooks WHERE name = 'hpcsched'"),
 		'realms' => (int) db_fetch_cell("SELECT COUNT(*) FROM plugin_realms WHERE plugin = 'hpcsched'"),
-		'tables' => (int) db_fetch_cell("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'plugin\\_hpcsched\\_%'"),
+		'tables' => array_column(db_fetch_assoc("SELECT TABLE_NAME AS plugin_table FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'plugin\\_hpcsched\\_%' ORDER BY BINARY TABLE_NAME"), 'plugin_table'),
 	);
 }
 
@@ -111,11 +111,13 @@ if (!$supported && ($preexisting['status'] == 1 || $preexisting['hooks'] > 0)) {
 
 	if ($supported) {
 		guard_expect($state['status'] == 1, 'install and enable succeed (status ' . $state['status'] . ')');
-		guard_expect($state['tables'] === 11, 'all eleven plugin tables exist (' . $state['tables'] . ')');
+		$expected = array_keys(\Somethingwithproof\Hpcsched\Schema::tables());
+		sort($expected);
+		guard_expect($state['tables'] === $expected, 'installed tables match the schema (' . implode(', ', $state['tables']) . ')');
 		guard_expect($state['hooks'] === 12 && $state['realms'] === 3, 'hooks and realms are registered');
 	} else {
 		guard_expect($state['status'] == 2, 'plugin is left as needing configuration, not enabled (status ' . $state['status'] . ')');
-		guard_expect($state['tables'] === 0 && $state['hooks'] === 0 && $state['realms'] === 0, 'no tables, hooks, or realms were created');
+		guard_expect($state['tables'] === array() && $state['hooks'] === 0 && $state['realms'] === 0, 'no tables, hooks, or realms were created');
 		guard_expect(!class_exists('Somethingwithproof\\Hpcsched\\Log', false), 'no plugin class was loaded');
 
 		$logged = (int) shell_exec('grep -c ' . escapeshellarg('HPCSCHED ERROR: The HPC Scheduler plugin requires PHP 8.2.0 or later') . ' ' . escapeshellarg(cacti_log_file()));
