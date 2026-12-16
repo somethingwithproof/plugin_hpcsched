@@ -24,9 +24,7 @@ beforeEach(function () {
 	$GLOBALS['__hpcsched_db_rows']  = [];
 	$GLOBALS['__hpcsched_db_reads'] = [];
 	$GLOBALS['__hpcsched_log']      = [];
-});
 
-it('migrates cleanly from main schema version 2 to version 3 and is idempotent', function () {
 	if (!function_exists('api_plugin_db_table_create')) {
 		function api_plugin_db_table_create(string $plugin, string $table, array $data): void {
 			$GLOBALS['__hpcsched_created_tables'][] = [$plugin, $table];
@@ -34,7 +32,10 @@ it('migrates cleanly from main schema version 2 to version 3 and is idempotent',
 	}
 
 	$GLOBALS['__hpcsched_created_tables'] = [];
-	$GLOBALS['__hpcsched_db_rows']        = [
+});
+
+it('migrates cleanly from main schema version 2 to version 3 and is idempotent', function () {
+	$GLOBALS['__hpcsched_db_rows'] = [
 		'SELECT value FROM settings WHERE name = ?' => [['value' => '2']],
 		'information_schema.TABLES'                 => [['c' => 1]],
 	];
@@ -60,6 +61,32 @@ it('migrates cleanly from main schema version 2 to version 3 and is idempotent',
 		->and($schema->migrate())->toBeTrue()
 		->and($GLOBALS['__hpcsched_db_exec'])->toBe([])
 		->and($GLOBALS['__hpcsched_created_tables'])->toBe([]);
+});
+
+it('stops before later migrations and retries when a schema version could not be saved', function () {
+	$schema = new Schema(false);
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'FROM settings'              => [['value' => '1']],
+		'information_schema.TABLES'  => [['c' => 1]],
+		'information_schema.COLUMNS' => [['c' => 1]],
+	];
+	$GLOBALS['__hpcsched_db_fail'] = ['REPLACE INTO settings'];
+
+	try {
+		expect($schema->migrate())->toBeFalse()
+			->and($GLOBALS['__hpcsched_created_tables'])->toBe([['hpcsched', 'plugin_hpcsched_node_count']])
+			->and(array_column($GLOBALS['__hpcsched_log'], 'message'))->toContain('ERROR: Could not record schema version 2')
+			->and(array_column($GLOBALS['__hpcsched_log'], 'message'))->not->toContain('NOTE: Schema migrated to version 2');
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
+
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	expect($schema->migrate())->toBeTrue()
+		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'params'))->toBe([
+			['hpcsched_schema_version', '2'],
+			['hpcsched_schema_version', '3'],
+		]);
 });
 
 it('refuses schema downgrade when stored version exceeds code version', function () {
