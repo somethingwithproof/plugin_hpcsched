@@ -249,6 +249,7 @@ describe('retirement with a retained maintenance window', function () {
 		]];
 		$rows['information_schema.TABLES'] = [['c' => 2]];
 		$rows['FROM plugin_maint_schedules'] = [[
+			'cluster_id' => 1, 'node_name' => 'absent', 'host_id' => 13, 'start_time' => 98000, 'end_time' => 99000,
 			'name' => 'hpcsched:1:absent (drain)', 'enabled' => 'on', 'mtype' => 1, 'minterval' => 0,
 			'stime' => 98000, 'etime' => 99000, 'type' => 1, 'host' => 13,
 		]];
@@ -275,6 +276,7 @@ describe('retirement with a retained maintenance window', function () {
 		$rows = &$GLOBALS['__hpcsched_db_rows'];
 		$rows['FROM plugin_hpcsched_node_map'][0]['node_name'] = $name;
 		$rows['FROM plugin_hpcsched_maint_link'][0]['node_name'] = $name;
+		$rows['FROM plugin_maint_schedules'][0]['node_name'] = $name;
 		$rows['FROM plugin_maint_schedules'][0]['name'] = substr("hpcsched:1:$name (drain)", 0, 128);
 		if (strlen("hpcsched:1:$name") > 128) {
 			expect(fn () => $this->repo->mapNodes(1, 60, null, $name))->toThrow(RuntimeException::class);
@@ -293,8 +295,8 @@ describe('retirement with a retained maintenance window', function () {
 		$plan = $this->repo->mapNodes(1, 60, null, 'absent');
 
 		match ($case) {
-			'active' => $maint[0]['etime'] = $link['end_time'] = 100001,
-			'unknown' => $maint[0]['stime'] = $link['start_time'] = 0,
+			'active' => $maint[0]['etime'] = $maint[0]['end_time'] = $link['end_time'] = 100001,
+			'unknown' => $maint[0]['stime'] = $maint[0]['start_time'] = $link['start_time'] = 0,
 			'renamed' => $maint[0]['name'] = 'admin',
 			'recurring' => $maint[0]['minterval'] = 1,
 			'extended' => $maint[0]['etime'] = 100200,

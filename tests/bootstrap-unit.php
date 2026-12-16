@@ -114,7 +114,9 @@ if (!function_exists('db_execute_prepared')) {
 
 if (!function_exists('db_fetch_assoc_prepared')) {
 	function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false, $log_function = null) {
-		return hpcsched_test_rows($sql);
+		$rows = hpcsched_test_rows($sql);
+
+		return $rows instanceof Closure ? $rows($params) : $rows;
 	}
 }
 
@@ -127,24 +129,28 @@ if (!function_exists('db_fetch_row_prepared')) {
 }
 
 // Transactions are recorded as BEGIN, COMMIT, and ROLLBACK statements.
-// @@in_transaction answers from $GLOBALS['__hpcsched_in_tx'] in order, then 1,
-// so a test can play InnoDB ending a transaction on a deadlock.
+// Explicit @@in_transaction answers can simulate a deadlock ending
+// a transaction before commit. Otherwise follow the transaction calls.
+$GLOBALS['__hpcsched_tx_open'] = false;
 $GLOBALS['__hpcsched_in_tx'] = [];
 
 if (!function_exists('db_begin_transaction')) {
 	function db_begin_transaction($db_conn = false) {
+		$GLOBALS['__hpcsched_tx_open'] = true;
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => 'BEGIN', 'params' => []];
 
 		return true;
 	}
 
 	function db_commit_transaction($db_conn = false) {
+		$GLOBALS['__hpcsched_tx_open'] = false;
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => 'COMMIT', 'params' => []];
 
 		return true;
 	}
 
 	function db_rollback_transaction($db_conn = false) {
+		$GLOBALS['__hpcsched_tx_open'] = false;
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => 'ROLLBACK', 'params' => []];
 
 		return true;
@@ -154,7 +160,11 @@ if (!function_exists('db_begin_transaction')) {
 if (!function_exists('db_fetch_cell_prepared')) {
 	function db_fetch_cell_prepared($sql, $params = [], $col_name = '', $log = true, $db_conn = false, $log_function = null) {
 		if (str_contains($sql, '@@in_transaction')) {
-			return $GLOBALS['__hpcsched_in_tx'] === [] ? 1 : array_shift($GLOBALS['__hpcsched_in_tx']);
+			if ($GLOBALS['__hpcsched_in_tx'] !== []) {
+				$GLOBALS['__hpcsched_tx_open'] = (bool) array_shift($GLOBALS['__hpcsched_in_tx']);
+			}
+
+			return (int) $GLOBALS['__hpcsched_tx_open'];
 		}
 
 		$rows = hpcsched_test_rows($sql);

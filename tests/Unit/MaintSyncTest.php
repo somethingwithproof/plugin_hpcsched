@@ -38,6 +38,24 @@ function hpcsched_maint_sections(int $observedAt, int $nodes, int $reservations)
 	];
 }
 
+/** A locked lookup returns only the schedule named by its bound ID. */
+function hpcsched_owned_windows(): Closure {
+	return static function (array $params): array {
+		foreach ($GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_maint_link'] as $link) {
+			if ($link['schedule_id'] === $params[0]) {
+				return [$link + [
+					'cluster_id' => 1, 'name' => 'hpcsched:1:' . $link['node_name'] . ' (drain)',
+					'enabled' => 'on', 'mtype' => 1, 'minterval' => 0,
+					'stime' => $link['start_time'], 'etime' => $link['end_time'],
+					'type' => 1, 'host' => $link['host_id'],
+				]];
+			}
+		}
+
+		return [];
+	};
+}
+
 it('matches every node-matching fixture case identically to the specification', function () {
 	$raw     = file_get_contents(dirname(__DIR__) . '/node-matching/fixtures.json');
 	$decoded = is_string($raw) ? json_decode($raw, true, 16, JSON_THROW_ON_ERROR) : [];
@@ -216,6 +234,8 @@ it('plans create, update, and removal of hpcsched-managed Maint windows without 
 			'node_list'  => 'n[03-03]',
 			'flags'      => 'MAINT,SPEC_NODES',
 		]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [
 			// n02 returned IDLE -> should be removed cleanly.
 			['node_name' => 'n02', 'host_id' => 12, 'schedule_id' => 502, 'reason_kind' => 'drain', 'source_ref' => 'slurm:drain', 'start_time' => $now - 600, 'end_time' => $now + 3000],
@@ -287,6 +307,8 @@ it('keeps updated windows inside the reservation and the renewable horizon', fun
 			['name' => 'first', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 80, 'end_time' => $now + $end - 10],
 			['name' => 'last', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 60, 'end_time' => $now + $end],
 		],
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [[
 			'node_name' => 'n01', 'host_id' => 11, 'schedule_id' => 501, 'reason_kind' => $reason,
 			'source_ref' => $reason === 'drain' ? 'slurm:drain' : 'last', 'start_time' => $now + $oldStart, 'end_time' => $now + $oldEnd,
@@ -333,6 +355,8 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 		'FROM plugin_hpcsched_reservation' => [[
 			'name' => 'upgrade', 'flags' => 'MAINT', 'node_list' => 'n02', 'start_time' => $now - 60, 'end_time' => $now + 300,
 		]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [[
 			'node_name' => 'n01', 'host_id' => 11, 'schedule_id' => 501, 'reason_kind' => 'drain',
 			'source_ref' => 'slurm:drain', 'start_time' => $now - 3500, 'end_time' => $now + 100,
@@ -442,7 +466,7 @@ it('rolls back a failed section read during planning', function () {
 
 it('discards a plan if the transaction ends during the read', function () {
 	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
-	$GLOBALS['__hpcsched_in_tx'] = [0];
+	$GLOBALS['__hpcsched_in_tx'] = [0, 0];
 
 	try {
 		$outcome = $sync->apply();
@@ -772,6 +796,8 @@ it('handles future reservations, ambiguous idle removals, host remapping, and in
 			'node_list'  => 'n03',
 			'flags'      => 'MAINT,SPEC_NODES',
 		]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [
 			['node_name' => 'n01', 'host_id' => 10, 'schedule_id' => 601, 'reason_kind' => 'down', 'source_ref' => 'slurm:down', 'start_time' => $now - 100, 'end_time' => $now + 3500],
 			['node_name' => 'n02', 'host_id' => 21, 'schedule_id' => 602, 'reason_kind' => 'drain', 'source_ref' => 'slurm:drain', 'start_time' => $now - 600, 'end_time' => $now + 3000],
@@ -824,10 +850,123 @@ it('handles future reservations, ambiguous idle removals, host remapping, and in
 		->and($incompletePlan->warnings)->not->toBeEmpty();
 });
 
+it('creates a schedule only when the full node identity fits the Maint name', function (string $name, bool $valid) {
+	$repo = new MaintRepository(false, new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+	];
+	$action = new Somethingwithproof\Hpcsched\MaintAction('create', 1, $name, 10, 'down', 'slurm:down', 1800000000, 1800003600);
+
+	expect($repo->createSchedule($action, "hpcsched:1:$name (down)"))->toBe($valid ? 1 : 0);
+	if ($valid) {
+		$stored = $GLOBALS['__hpcsched_db_exec'][2]['params'][0];
+		expect($stored)->toBe("hpcsched:1:$name");
+	} else {
+		expect(hpcsched_maint_writes())->toBe([]);
+	}
+})->with([
+	'only the suffix truncated' => ['n' . str_repeat('é', 58), true],
+	'truncated node' => [str_repeat('é', 64), false],
+]);
+
+it('rejects a second create if the first apply already claimed the node', function () {
+	$repo = new MaintRepository(false, new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 1]],
+	];
+	$action = new Somethingwithproof\Hpcsched\MaintAction('create', 1, 'n01', 10, 'down', 'slurm:down', 1800000000, 1800003600);
+
+	expect($repo->createSchedule($action, 'hpcsched:1:n01 (down)'))->toBe(0)
+		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe([
+			'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'BEGIN', 'ROLLBACK',
+		]);
+});
+
+it('rolls back a reused schedule ID with a surviving owner or attachment', function (string $reference) {
+	$repo = new MaintRepository(false, new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		$reference => [['c' => 1]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
+	];
+	$action = new Somethingwithproof\Hpcsched\MaintAction('create', 1, 'n01', 10, 'down', 'slurm:down', 1800000000, 1800003600);
+
+	expect($repo->createSchedule($action, 'hpcsched:1:n01 (down)'))->toBe(0)
+		->and(hpcsched_maint_writes())->toHaveCount(1)
+		->and(hpcsched_maint_writes()[0])->toContain('INSERT INTO plugin_maint_schedules')
+		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toContain('ROLLBACK')->not->toContain('COMMIT');
+})->with(['WHERE schedule_id = ? FOR UPDATE', 'WHERE schedule = ? FOR UPDATE']);
+
+it('rejects stale updates and removals when another apply has replaced the ownership link', function () {
+	$repo = new MaintRepository(false, new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'SELECT l.cluster_id, l.node_name, l.host_id' => [],
+	];
+
+	foreach (['update', 'remove'] as $operation) {
+		$action = new Somethingwithproof\Hpcsched\MaintAction($operation, 1, 'n01', 10, 'down', 'slurm:down', 1800000000, 1800003600, 500);
+		expect($operation === 'update' ? $repo->updateSchedule($action) : $repo->removeSchedule($action))->toBeFalse();
+	}
+
+	expect(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe([
+		'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'BEGIN', 'ROLLBACK',
+		'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'BEGIN', 'ROLLBACK',
+	]);
+});
+
+it('leaves operator edits and shared schedules untouched on update and removal', function (string $change) {
+	$clock = new FixedClock(1800000000);
+	hpcsched_maint_fixture($clock);
+	$repo = new MaintRepository(false, $clock);
+	$rows = hpcsched_owned_windows()([501]);
+	match ($change) {
+		'missing'     => $rows = [],
+		'shared'      => $rows[] = ['host' => 12] + $rows[0],
+		'other owner' => $rows[] = ['cluster_id' => 2] + $rows[0],
+		'reassigned'  => $rows[0]['host'] = 12,
+		'other type'  => $rows[0]['type'] = 2,
+		'renamed'     => $rows[0]['name'] = 'operator',
+		'disabled'    => $rows[0]['enabled'] = '',
+		'recurring'   => $rows[0]['mtype'] = 2,
+		'interval'    => $rows[0]['minterval'] = 60,
+		'edited'      => $rows[0]['etime']++,
+		'old node'    => $rows[0]['node_name'] = 'N01',
+		'old cluster' => $rows[0]['cluster_id'] = 2,
+	};
+	$GLOBALS['__hpcsched_db_rows']['SELECT l.cluster_id, l.node_name, l.host_id'] = $rows;
+	foreach (['update', 'remove'] as $operation) {
+		$action = new Somethingwithproof\Hpcsched\MaintAction($operation, 1, 'n01', 11, 'drain', 'slurm:drain', 1799996500, 1800000100, 501);
+		expect($operation === 'update' ? $repo->updateSchedule($action) : $repo->removeSchedule($action))->toBeFalse();
+	}
+
+	expect(hpcsched_maint_writes())->toBe([])
+		->and(array_count_values(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))['ROLLBACK'])->toBe(2);
+})->with(['missing', 'shared', 'other owner', 'reassigned', 'other type', 'renamed', 'disabled', 'recurring',
+	'interval', 'edited', 'old node', 'old cluster']);
+
+it('leaves an outer transaction alone', function () {
+	$repo = new MaintRepository(false, new FixedClock(1800000000));
+	$action = new Somethingwithproof\Hpcsched\MaintAction('remove', 1, 'n01', 11, 'drain', 'slurm:drain', 1799996500, 1800000100, 501);
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	db_begin_transaction();
+
+	try {
+		expect($repo->removeSchedule($action))->toBeFalse()
+			->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['BEGIN']);
+	} finally {
+		db_rollback_transaction();
+	}
+});
+
 it('rolls back MaintRepository create and remove operations atomically on partial failure', function () {
 	$clock  = new FixedClock(1800000000);
 	$repo   = new MaintRepository(false, $clock);
 	$action = new Somethingwithproof\Hpcsched\MaintAction('create', 1, 'n01', 10, 'down', 'slurm:down', 1800000000, 1800003600, 500);
+
+	$GLOBALS['__hpcsched_db_rows'] = ['SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]]];
 
 	// Create failure at ownership link insert must roll back and return 0.
 	$GLOBALS['__hpcsched_db_exec'] = [];
@@ -836,8 +975,18 @@ it('rolls back MaintRepository create and remove operations atomically on partia
 	expect($repo->createSchedule($action, 'hpcsched:1:n01 (down)'))->toBe(0);
 	$createSqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
 	expect($createSqls)->toContain('BEGIN')
+		->and(implode("\n", $createSqls))->toContain('INSERT INTO plugin_hpcsched_maint_link')
+		->and(implode("\n", $createSqls))->not->toContain('ON DUPLICATE KEY UPDATE')
 		->and($createSqls)->toContain('ROLLBACK')
 		->and($createSqls)->not->toContain('COMMIT');
+
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
+		'FROM plugin_hpcsched_maint_link' => [[
+			'node_name' => 'n01', 'host_id' => 10, 'schedule_id' => 500,
+			'start_time' => $action->startTime, 'end_time' => $action->endTime,
+		]],
+	];
 
 	// Remove failure at plugin_maint_hosts must roll back and NOT delete ownership link.
 	$GLOBALS['__hpcsched_db_exec'] = [];
@@ -846,6 +995,7 @@ it('rolls back MaintRepository create and remove operations atomically on partia
 	expect($repo->removeSchedule($action))->toBeFalse();
 	$removeSqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
 	expect($removeSqls)->toContain('BEGIN')
+		->and(implode("\n", $removeSqls))->toContain('DELETE FROM plugin_maint_hosts')
 		->and($removeSqls)->toContain('ROLLBACK')
 		->and(implode("\n", $removeSqls))->not->toContain('DELETE FROM plugin_hpcsched_maint_link');
 
