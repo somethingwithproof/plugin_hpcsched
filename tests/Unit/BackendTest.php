@@ -90,6 +90,25 @@ it('fails a section whose answer does not parse, never reading it as empty', fun
 		->and($snapshot->jobs)->toBeNull();
 });
 
+it('never clips a renamed node to a previously confirmed mapping key', function (string $name) {
+	$answers = hpcsched_answers();
+	$nodes   = [
+		['name' => 'n01', 'state' => ['IDLE']],
+		['name' => $name, 'hostname' => 'old.example.org', 'state' => ['IDLE']],
+	];
+	$answers['nodes'] = json_encode(['nodes' => $nodes], JSON_THROW_ON_ERROR);
+	$first = (new SlurmBackend(new StubTransport($answers), new FixedClock(5000)))->collect(hpcsched_cluster(), microtime(true) + 10);
+	expect($first->nodes[1]->name)->toBe($name);
+
+	$nodes[1] = ['name' => $name . '1', 'hostname' => 'new.example.org', 'state' => ['IDLE', 'DRAIN']];
+	$answers['nodes'] = json_encode(['nodes' => $nodes], JSON_THROW_ON_ERROR);
+	$next = (new SlurmBackend(new StubTransport($answers), new FixedClock(5060)))->collect(hpcsched_cluster(), microtime(true) + 10);
+
+	expect($next->outcome(Section::Nodes)->error)->toBe(ErrorClass::Malformed)
+		->and($next->nodes)->toBeNull()
+		->and($next->outcome(Section::Partitions)->state)->toBe(SectionState::Completed);
+})->with([str_repeat('a', 64), str_repeat('é', 64)]);
+
 it('stops after a rate limit or a refused credential instead of adding load', function (ErrorClass $error) {
 	$answers         = hpcsched_answers();
 	$answers['jobs'] = $error;

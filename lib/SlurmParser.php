@@ -150,6 +150,12 @@ final class SlurmParser {
 				throw new TransportError(ErrorClass::Malformed, 'node without a name or state');
 			}
 
+			// A clipped node key could inherit another node's confirmed
+			// device and apply maintenance to the wrong host.
+			if (self::clip($name, 64) !== $name) {
+				throw new TransportError(ErrorClass::Malformed, 'node name exceeds 64 characters');
+			}
+
 			$gres     = isset($node['gres']) ? SlurmJson::string($node, 'gres') : '';
 			$gresUsed = isset($node['gres_used']) ? SlurmJson::string($node, 'gres_used') : '';
 			$tresStr  = isset($node['tres']) ? SlurmJson::string($node, 'tres') : (isset($node['tres_str']) ? SlurmJson::string($node, 'tres_str') : '');
@@ -173,7 +179,7 @@ final class SlurmParser {
 			$freeMem = $rawFree !== null ? ($totalMem > 0 ? min($totalMem, $rawFree) : $rawFree) : max(0, $totalMem - $allocMem);
 
 			$nodes[] = new NodeRecord(
-				name: self::clip($name, 64),
+				name: $name,
 				hostname: self::clip(SlurmJson::string($node, 'hostname'), 255),
 				address: self::clip(SlurmJson::string($node, 'address'), 255),
 				partitions: self::namesCached(SlurmJson::strings($node, 'partitions'), $validNames),
