@@ -41,8 +41,7 @@ final class MaintRepository {
 	 * @param \Closure(): MaintSyncPlan $read
 	 */
 	public function readPlan(\Closure $read): ?MaintSyncPlan {
-		if (db_execute_prepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', [], true, $this->connection) === false
-			|| !db_begin_transaction($this->connection)) {
+		if (!$this->beginTransaction()) {
 			return null;
 		}
 
@@ -57,9 +56,20 @@ final class MaintRepository {
 		return $complete ? $plan : null;
 	}
 
-	/** A deadlock can end the transaction before the next statement. */
+	/**
+	 * A deadlock can end the transaction before the next statement.
+	 *
+	 * @phpstan-impure
+	 */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
+	}
+
+	/** Never change isolation or end a transaction held by the caller. */
+	private function beginTransaction(): bool {
+		return !$this->inTransaction()
+			&& db_execute_prepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', [], false, $this->connection)
+			&& db_begin_transaction($this->connection);
 	}
 
 	/**
@@ -68,15 +78,19 @@ final class MaintRepository {
 	 * Pass log=false on writes so Cacti cannot retry a deadlocked
 	 * statement after InnoDB releases the confirmation lock.
 	 */
-	private function beginChange(MaintAction $action): bool {
-		if (!db_begin_transaction($this->connection)) {
+	private function beginChange(MaintAction $action, string $operation): bool {
+		// Lock the full attachment and owner ranges until commit, including
+		// gaps for new rows on servers defaulting to READ COMMITTED.
+		if (!$this->beginTransaction()) {
 			return false;
 		}
 
 		$ready = false;
 
 		try {
-			$ready = $this->snapshotCurrent($action) && $this->inTransaction();
+			$ready = $this->snapshotCurrent($action)
+				&& $this->ownershipCurrent($action, $operation)
+				&& $this->inTransaction();
 		} catch (DatabaseError) {
 			return false;
 		} finally {
@@ -86,6 +100,87 @@ final class MaintRepository {
 		}
 
 		return $ready;
+	}
+
+	/** A second apply may already have created, removed or replaced this link. */
+	private function ownershipCurrent(MaintAction $action, string $operation): bool {
+		if ($operation === 'create') {
+			return Row::count(db_fetch_cell_prepared(
+				'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing
+				WHERE cluster_id = ? AND node_name = ? FOR UPDATE',
+				[$action->clusterId, $action->nodeName], '', false, $this->connection,
+			)) === 0;
+		}
+
+		$owned = $this->ownedSchedule($action->scheduleId, $action->clusterId, $action->nodeName, true);
+
+		// A confirmed remap can move an update, but a removal must still
+		// refer to the attachment the plan intends to delete.
+		return $owned !== null && ($operation !== 'remove' || $owned['host_id'] === $action->hostId);
+	}
+
+	/**
+	 * Check the actual window, owner and attachment for apply or retirement.
+	 * Filtering the join by node or host would hide a second owner or target.
+	 *
+	 * @return array{schedule_id: int, schedule_name: string, host_id: int, start_time: int, end_time: int}|null
+	 */
+	public function ownedSchedule(int $id, int $clusterId, string $name, bool $lock = false): ?array {
+		if ($id < 1) {
+			return null;
+		}
+
+		$rows = Row::rows(db_fetch_assoc_prepared(
+			'SELECT l.cluster_id, l.node_name, l.host_id, l.start_time, l.end_time,
+					s.name, s.enabled, s.mtype, s.minterval, s.stime, s.etime, h.type, h.host
+				FROM plugin_maint_schedules AS s
+				INNER JOIN plugin_maint_hosts AS h ON h.schedule = s.id
+				INNER JOIN plugin_hpcsched_maint_link AS l ON l.schedule_id = s.id
+				WHERE s.id = ? LIMIT 2' . ($lock ? ' FOR UPDATE' : ''),
+			[$id], false, $this->connection,
+		));
+		if (count($rows) !== 1) {
+			return null;
+		}
+
+		$row  = $rows[0];
+		$host = Row::int($row, 'host_id');
+		$from = Row::int($row, 'start_time');
+		$to   = Row::int($row, 'end_time');
+
+		$scheduleName = $row['name'] ?? null;
+		if (Row::int($row, 'cluster_id') !== $clusterId || ($row['node_name'] ?? null) !== $name
+			|| $host < 1 || $from < 1 || $to <= $from
+			|| ($row['enabled'] ?? null) !== 'on' || Row::int($row, 'mtype') !== 1
+			|| Row::int($row, 'minterval', -1) !== 0 || Row::int($row, 'type') !== 1 || Row::int($row, 'host') !== $host
+			|| Row::int($row, 'stime') !== $from || Row::int($row, 'etime') !== $to
+			|| !is_string($scheduleName) || !self::matchesScheduleName($clusterId, $name, $scheduleName)) {
+			return null;
+		}
+
+		return [
+			'schedule_id' => $id, 'schedule_name' => $scheduleName, 'host_id' => $host,
+			'start_time' => $from, 'end_time' => $to,
+		];
+	}
+
+	/**
+	 * Updates can change the reason without renaming the schedule. The
+	 * byte limit may truncate the suffix, but never the node identity.
+	 */
+	private static function matchesScheduleName(int $clusterId, string $name, string $scheduleName): bool {
+		$prefix = "hpcsched:$clusterId:$name";
+		if ($name === '' || strlen($prefix) > 128) {
+			return false;
+		}
+
+		foreach (['drain', 'down', 'reservation'] as $reason) {
+			if ($scheduleName === substr("$prefix ($reason)", 0, 128)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/** Compare the locked rows with the records used to build the plan. */
@@ -216,19 +311,30 @@ final class MaintRepository {
 	 * @return int
 	 */
 	public function createSchedule(MaintAction $action, string $scheduleName): int {
-		if (!$this->beginChange($action)) {
+		$scheduleName = substr($scheduleName, 0, 128);
+		if (!self::matchesScheduleName($action->clusterId, $action->nodeName, $scheduleName)
+			|| $action->hostId < 1 || $action->startTime < 1 || $action->endTime <= $action->startTime
+			|| !$this->beginChange($action, 'create')) {
 			return 0;
 		}
 
 		$ok = db_execute_prepared(
 			"INSERT INTO plugin_maint_schedules (enabled, name, mtype, stime, etime, minterval) VALUES ('on', ?, 1, ?, ?, 0)",
-			[substr($scheduleName, 0, 128), $action->startTime, $action->endTime],
+			[$scheduleName, $action->startTime, $action->endTime],
 			false,
 			$this->connection,
 		) !== false;
 
 		$scheduleId = $ok ? (int) db_fetch_insert_id($this->connection) : 0;
-		$ok         = $ok && $scheduleId >= 1;
+		// A restored Maint table can reuse an ID that other tables still
+		// reference. Lock both ranges before attaching our device.
+		$ok = $ok && $scheduleId >= 1 && in_array(db_fetch_cell_prepared(
+			'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing WHERE schedule_id = ? FOR UPDATE',
+			[$scheduleId], '', false, $this->connection,
+		), [0, '0'], true) && in_array(db_fetch_cell_prepared(
+			'SELECT COUNT(*) FROM plugin_maint_hosts WHERE schedule = ? FOR UPDATE',
+			[$scheduleId], '', false, $this->connection,
+		), [0, '0'], true) && $this->inTransaction();
 
 		if ($ok) {
 			$ok = db_execute_prepared(
@@ -242,8 +348,7 @@ final class MaintRepository {
 		if ($ok) {
 			$ok = db_execute_prepared(
 				'INSERT INTO plugin_hpcsched_maint_link (cluster_id, node_name, host_id, schedule_id, reason_kind, source_ref, start_time, end_time, synced_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), schedule_id = VALUES(schedule_id), reason_kind = VALUES(reason_kind), source_ref = VALUES(source_ref), start_time = VALUES(start_time), end_time = VALUES(end_time), synced_at = VALUES(synced_at)',
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 				[$action->clusterId, $action->nodeName, $action->hostId, $scheduleId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now()],
 				false,
 				$this->connection,
@@ -272,7 +377,7 @@ final class MaintRepository {
 			return false;
 		}
 
-		if (!$this->beginChange($action)) {
+		if (!$this->beginChange($action, 'update')) {
 			return false;
 		}
 
@@ -320,7 +425,7 @@ final class MaintRepository {
 	 * @return bool
 	 */
 	public function removeSchedule(MaintAction $action): bool {
-		if (!$this->beginChange($action)) {
+		if (!$this->beginChange($action, 'remove')) {
 			return false;
 		}
 

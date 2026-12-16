@@ -183,7 +183,7 @@ final class NodeMapRepository {
 	 */
 	private function expiredLink(int $clusterId, string $name, int $mappedHost): ?array {
 		$links = Row::rows(db_fetch_assoc_prepared(
-			'SELECT node_name, host_id, schedule_id, start_time, end_time FROM plugin_hpcsched_maint_link
+			'SELECT node_name, schedule_id FROM plugin_hpcsched_maint_link
 				WHERE cluster_id = ? AND node_name = ?',
 			[$clusterId, $name], true, $this->connection,
 		));
@@ -191,48 +191,17 @@ final class NodeMapRepository {
 			return null;
 		}
 
-		$link = $links[0];
-		$host = Row::int($link, 'host_id');
-		$id   = Row::int($link, 'schedule_id');
-		$from = Row::int($link, 'start_time');
-		$to   = Row::int($link, 'end_time');
-		if (count($links) !== 1 || ($link['node_name'] ?? null) !== $name || $host < 1 || $id < 1
-			|| ($mappedHost !== 0 && $mappedHost !== $host) || $from < 1 || $to <= $from || $to >= $this->clock->now()
-			|| !(new MaintRepository($this->connection, $this->clock))->maintTablesAvailable()) {
+		$maint = new MaintRepository($this->connection, $this->clock);
+		if (count($links) !== 1 || ($links[0]['node_name'] ?? null) !== $name || !$maint->maintTablesAvailable()) {
 			throw new \RuntimeException('The node still owns an active or unverified schedule. Review sync-maint before retiring its mapping.');
 		}
 
-		// The join must yield exactly one owner and one attachment of any
-		// type. Updates can change the reason without renaming the schedule.
-		$rows = Row::rows(db_fetch_assoc_prepared(
-			'SELECT s.name, s.enabled, s.mtype, s.minterval, s.stime, s.etime, h.type, h.host
-				FROM plugin_maint_schedules AS s
-				INNER JOIN plugin_maint_hosts AS h ON h.schedule = s.id
-				INNER JOIN plugin_hpcsched_maint_link AS l ON l.schedule_id = s.id
-				WHERE s.id = ? LIMIT 2',
-			[$id], true, $this->connection,
-		));
-		$row = $rows[0] ?? [];
-		// Match MaintRepository::createSchedule()'s byte limit only when
-		// the entire node identity survives. The reason may be truncated.
-		$prefix = "hpcsched:$clusterId:$name";
-		$names = [];
-		foreach (['drain', 'down', 'reservation'] as $reason) {
-			$names[] = substr("$prefix ($reason)", 0, 128);
-		}
-
-		$scheduleName = $row['name'] ?? null;
-		if (count($rows) !== 1 || ($row['enabled'] ?? null) !== 'on' || Row::int($row, 'mtype') !== 1
-			|| Row::int($row, 'minterval', -1) !== 0 || Row::int($row, 'type') !== 1 || Row::int($row, 'host') !== $host
-			|| Row::int($row, 'stime') !== $from || Row::int($row, 'etime') !== $to
-			|| strlen($prefix) > 128 || !in_array($scheduleName, $names, true)) {
+		$owned = $maint->ownedSchedule(Row::int($links[0], 'schedule_id'), $clusterId, $name);
+		if ($owned === null || ($mappedHost !== 0 && $mappedHost !== $owned['host_id']) || $owned['end_time'] >= $this->clock->now()) {
 			throw new \RuntimeException('Cannot verify the expired Maint schedule and its ownership. Review it before retiring the mapping.');
 		}
 
-		return [
-			'schedule_id' => $id, 'schedule_name' => $scheduleName, 'host_id' => $host,
-			'start_time' => $from, 'end_time' => $to,
-		];
+		return $owned;
 	}
 
 	/**
