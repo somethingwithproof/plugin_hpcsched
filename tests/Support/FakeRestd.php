@@ -47,36 +47,37 @@ final class FakeRestd {
 			self::php([__DIR__ . '/make-certs.php', $this->scratch->dir]);
 		}
 
-		$this->port = random_int(20000, 59999);
-		$command    = [PHP_BINARY, __DIR__ . '/fake-slurmrestd.php', $mode, (string) $this->port, $this->scratch->dir, $this->log(), $this->scratch->dir . '/' . $pem];
-		$process    = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+		$command    = [PHP_BINARY, __DIR__ . '/fake-slurmrestd.php', $mode, '0', $this->scratch->dir, $this->log(), $this->scratch->dir . '/' . $pem];
+		$process    = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
 
 		if (!is_resource($process)) {
+			$this->scratch->remove();
+
 			throw new \RuntimeException('cannot start the fake slurmrestd');
 		}
 
 		$this->process = $process;
 
-		// Refused connections are expected until the server listens.
-		set_error_handler(static fn (): bool => true);
+		// A successful probe of a guessed port could belong to a different process.
+		$read   = [$pipes[1]];
+		$write  = null;
+		$except = null;
 
 		try {
-			for ($i = 0; $i < 100; $i++) {
-				$probe = stream_socket_client('tcp://127.0.0.1:' . $this->port, $errno, $errstr, 0.2);
-
-				if ($probe !== false) {
-					fclose($probe);
-
-					return;
-				}
-
-				usleep(50000);
-			}
+			$line = stream_select($read, $write, $except, 5) === 1 ? fgets($pipes[1]) : false;
 		} finally {
-			restore_error_handler();
+			fclose($pipes[1]);
 		}
 
-		throw new \RuntimeException('the fake slurmrestd did not start');
+		$port = filter_var($line, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+
+		if ($port === false) {
+			$this->stop();
+
+			throw new \RuntimeException('the fake slurmrestd did not start');
+		}
+
+		$this->port = $port;
 	}
 
 	public function url(): string {
