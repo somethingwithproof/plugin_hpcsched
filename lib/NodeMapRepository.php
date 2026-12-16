@@ -136,11 +136,48 @@ final class NodeMapRepository {
 	}
 
 	/**
+	 * Let the database compare node names using the mapping key's collation.
+	 * Only a byte-for-byte match can refer to the same scheduler identity.
+	 *
+	 * @return array<string, true>
+	 */
+	private function savedNameCollisions(int $clusterId): array {
+		$sql = 'SELECT n.name AS active_name FROM plugin_hpcsched_node_map AS m
+			INNER JOIN plugin_hpcsched_node AS n ON n.cluster_id = m.cluster_id AND n.name = m.node_name
+			WHERE m.cluster_id = ? AND CAST(n.name AS BINARY) <> CAST(m.node_name AS BINARY)';
+		$collisions = [];
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
+			$collisions[Row::string($row, 'active_name')] = true;
+		}
+
+		return $collisions;
+	}
+
+	/**
+	 * Include retained mappings even when their node no longer appears in
+	 * a snapshot. Serializable confirmation also locks gaps for new claims.
+	 *
+	 * @return array<int, list<int>> device ID to other cluster IDs
+	 */
+	private function otherClaims(int $clusterId): array {
+		$sql = 'SELECT DISTINCT host_id, cluster_id FROM plugin_hpcsched_node_map
+			WHERE host_id > 0 AND cluster_id <> ? ORDER BY host_id, cluster_id';
+		$claims = [];
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
+			$claims[Row::int($row, 'host_id')][] = Row::int($row, 'cluster_id');
+		}
+
+		return $claims;
+	}
+
+	/**
 	 * Rebuild the preview on confirmation. Serializable reads keep the
 	 * cluster, nodes, device candidates and existing mappings stable until
 	 * commit, including new devices that would turn a match ambiguous.
 	 */
-	public function mapNodes(int $clusterId, int $pollerInterval, ?string $confirm = null): NodeMappingPlan {
+	public function mapNodes(int $clusterId, int $pollerInterval, ?string $confirm = null, ?string $retire = null): NodeMappingPlan {
 		$isolation = $confirm === null ? 'REPEATABLE READ' : 'SERIALIZABLE';
 
 		if (!db_execute_prepared("SET TRANSACTION ISOLATION LEVEL $isolation", [], true, $this->connection)
@@ -168,7 +205,28 @@ final class NodeMapRepository {
 			}
 
 			$saved = $this->mappings($clusterId);
-			$plan  = NodeMappingPlan::build($cluster, $nodes, $this->cactiHosts(), $saved);
+			$plan  = NodeMappingPlan::build(
+				$cluster, $nodes, $this->cactiHosts(), $saved,
+				$this->savedNameCollisions($clusterId), $this->otherClaims($clusterId),
+			);
+
+			if ($retire !== null) {
+				$plan = $plan->retirement($retire);
+
+				$target = $saved[$retire] ?? null;
+				if ($target === null || !(($target['source'] === 'cli' && $target['match_state'] === 'confirmed')
+					|| ($target['source'] === 'auto' && $target['match_state'] === 'unmatched' && $target['host_id'] === 0))) {
+					throw new \RuntimeException('Only CLI confirmations and empty automatic mappings can be retired.');
+				}
+
+				// A serializable confirmation holds the link range through commit.
+				if (Row::count(db_fetch_cell_prepared(
+					'SELECT COUNT(*) FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ?',
+					[$clusterId, $retire], '', true, $this->connection,
+				)) !== 0) {
+					throw new \RuntimeException('The node still owns a schedule. Review sync-maint before retiring its mapping.');
+				}
+			}
 
 			if (!$this->inTransaction()) {
 				throw new DatabaseError('Node mapping transaction ended during preview.');
@@ -183,6 +241,19 @@ final class NodeMapRepository {
 			}
 
 			foreach ($plan->mappings as $row) {
+				if ($row['state'] === 'retire') {
+					$target = $saved[$row['node_name']];
+					$sql = 'DELETE FROM plugin_hpcsched_node_map WHERE cluster_id = ? AND node_name = ? AND host_id = ?
+						AND source = ? AND match_state = ?';
+					$params = [$clusterId, $row['node_name'], $target['host_id'], $target['source'], $target['match_state']];
+
+					if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+						throw new DatabaseError('Cannot retire the mapping. Preview again.');
+					}
+
+					continue;
+				}
+
 				if ($row['state'] !== 'proposed') {
 					continue;
 				}

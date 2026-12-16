@@ -25,7 +25,7 @@ namespace Somethingwithproof\Hpcsched;
  */
 final readonly class NodeMappingPlan {
 	/**
-	 * @param list<array{node_name: string, hostname: string, address: string, state: string, host_id: ?int, device_hostname: string, description: string, tier: ?int}> $mappings
+	 * @param list<array{node_name: string, hostname: string, address: string, state: string, host_id: ?int, device_hostname: string, description: string, tier: ?int, claimed_by_clusters: list<int>}> $mappings
 	 */
 	private function __construct(public string $id, public array $mappings) {
 	}
@@ -34,8 +34,13 @@ final readonly class NodeMappingPlan {
 	 * @param list<array{name: string, hostname: string, address: string}> $nodes
 	 * @param list<array{id: int, hostname: string, description: string}> $hosts
 	 * @param array<string, array{host_id: int, match_state: string, match_tier: int, source: string}> $saved
+	 * @param array<string, true> $collisions active names colliding with a different saved spelling
+	 * @param array<int, list<int>> $otherClaims device ID to other cluster IDs
 	 */
-	public static function build(Cluster $cluster, array $nodes, array $hosts, array $saved): self {
+	public static function build(
+		Cluster $cluster, array $nodes, array $hosts, array $saved,
+		array $collisions = [], array $otherClaims = [],
+	): self {
 		$matches = (new NodeMatcher())->match($nodes, $hosts);
 		$devices = array_column($hosts, null, 'id');
 		$claims  = [];
@@ -70,6 +75,10 @@ final readonly class NodeMappingPlan {
 					$id    = null;
 					$tier  = null;
 				}
+			} elseif (isset($collisions[$name])) {
+				$state = 'conflict';
+			} elseif ($id !== null && isset($otherClaims[$id])) {
+				$state = 'ambiguous';
 			} elseif ($id !== null && (
 				($map !== null && ($map['source'] !== 'auto' || ($map['host_id'] !== 0 && $map['host_id'] !== $id)))
 				|| (isset($claims[$id]) && $claims[$id] !== [$name])
@@ -86,6 +95,7 @@ final readonly class NodeMappingPlan {
 				'device_hostname' => $id === null ? '' : $devices[$id]['hostname'],
 				'description'     => $id === null ? '' : $devices[$id]['description'],
 				'tier'            => $tier,
+				'claimed_by_clusters' => $id === null ? [] : ($otherClaims[$id] ?? []),
 			];
 		}
 
@@ -94,5 +104,18 @@ final readonly class NodeMappingPlan {
 		$input = [$cluster->id, $cluster->name, $cluster->pollerId, $cluster->updatedAt, $rows, $saved];
 
 		return new self(substr(hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)), 0, 16), $rows);
+	}
+
+	/** Retirement never confirms unrelated proposals or transfers a grant. */
+	public function retirement(string $name): self {
+		foreach ($this->mappings as $row) {
+			if ($row['node_name'] === $name && $row['state'] === 'absent') {
+				$row['state'] = 'retire';
+
+				return new self(substr(hash('sha256', 'retire:' . $this->id . ':' . $name), 0, 16), [$row]);
+			}
+		}
+
+		throw new \RuntimeException('Only an absent node can be retired.');
 	}
 }

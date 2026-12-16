@@ -152,10 +152,29 @@ final class ClusterRepository {
 			return $ok ? (int) db_fetch_insert_id($this->connection) : 0;
 		}
 
-		$ok = db_execute_prepared('UPDATE plugin_hpcsched_cluster SET name = ?, poller_id = ?, admin_state = ?, transport = ?, collect_interval = ?, slurm_conf = ?, rest_url = ?, rest_user = ?, token_file = ?,
-			collect_reservations = ?, collect_shares = ?, updated_at = GREATEST(updated_at + 1, ?) WHERE id = ? AND updated_at = ?', array_merge($values, [$now, $input->id, $input->updatedAt]), true, $this->connection);
+		// Compare the old controller in the join. A single InnoDB statement
+		// releases CLI claims atomically with the edit, even in a caller's
+		// transaction. Paths are case-sensitive regardless of table collation.
+		$rest = $input->transport === Transport::Rest;
+		$path = $rest ? 'rest_url' : 'slurm_conf';
+		$identity = [$input->pollerId, $input->transport->value, $rest ? $input->restUrl : $input->slurmConf];
+		$ok = db_execute_prepared(
+			"UPDATE plugin_hpcsched_cluster AS c
+			LEFT JOIN plugin_hpcsched_node_map AS m ON m.cluster_id = c.id
+				AND m.source = 'cli' AND m.match_state = 'confirmed'
+				AND (c.poller_id <> ? OR c.transport <> ? OR CAST(c.$path AS BINARY) <> CAST(? AS BINARY))
+			SET c.name = ?, c.poller_id = ?, c.admin_state = ?, c.transport = ?, c.collect_interval = ?,
+				c.slurm_conf = ?, c.rest_url = ?, c.rest_user = ?, c.token_file = ?,
+				c.collect_reservations = ?, c.collect_shares = ?, c.updated_at = GREATEST(c.updated_at + 1, ?),
+				m.host_id = 0, m.match_tier = 0, m.match_state = 'unmatched', m.source = 'auto', m.updated_at = ?
+			WHERE c.id = ? AND c.updated_at = ?",
+			array_merge($identity, $values, [$now, $now, $input->id, $input->updatedAt]),
+			false,
+			$this->connection,
+		);
 
-		return $ok && db_affected_rows($this->connection) === 1 ? $input->id : 0;
+		// One cluster row plus any invalidated confirmations.
+		return $ok && db_affected_rows($this->connection) > 0 ? $input->id : 0;
 	}
 
 	/**

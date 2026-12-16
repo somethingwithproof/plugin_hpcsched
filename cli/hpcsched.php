@@ -25,7 +25,7 @@
  *   cli/hpcsched.php plan --file=PATH [--format=yaml|xml]
  *   cli/hpcsched.php apply --file=PATH --confirm=<PLAN_HASH> [--format=yaml|xml]
  *   cli/hpcsched.php health [--format=text|json]
- *   cli/hpcsched.php map-nodes --cluster=ID [--confirm=PLAN_HASH] [--format=text|json]
+ *   cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]
  *   cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]
  *
  * Must parse on PHP 8.0 and refuses runtimes below PHP 8.2.
@@ -52,7 +52,7 @@ $hpcsched_cli_usage = 'usage: cli/hpcsched.php export [--format=yaml|xml] [--fil
 	. '       cli/hpcsched.php plan --file=PATH [--format=yaml|xml]' . PHP_EOL
 	. '       cli/hpcsched.php apply --file=PATH --confirm=PLAN_HASH [--format=yaml|xml]' . PHP_EOL
 	. '       cli/hpcsched.php health [--format=text|json]' . PHP_EOL
-	. '       cli/hpcsched.php map-nodes --cluster=ID [--confirm=PLAN_HASH] [--format=text|json]' . PHP_EOL
+	. '       cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]' . PHP_EOL
 	. '       cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]' . PHP_EOL;
 
 $hpcsched_args = array_slice($_SERVER['argv'], 1);
@@ -75,7 +75,7 @@ foreach ($hpcsched_args as $arg) {
 
 	if ($hpcsched_cmd === 'map-nodes') {
 		$key = $eq === false ? '' : substr($arg, 2, $eq - 2);
-		if (!in_array($key, array('cluster', 'format', 'confirm'), true) || isset($hpcsched_opts[$key])) {
+		if (!in_array($key, array('cluster', 'format', 'confirm', 'retire'), true) || isset($hpcsched_opts[$key])) {
 			fwrite(STDERR, 'ERROR: Expected a single value per map-nodes option' . PHP_EOL . $hpcsched_cli_usage);
 			exit(2);
 		}
@@ -121,17 +121,19 @@ if ($hpcsched_cmd === 'map-nodes') {
 	$clusterId = filter_var($hpcsched_opts['cluster'] ?? '', FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => 4294967295)));
 	$fmt       = $hpcsched_opts['format'] ?? 'text';
 	$confirm   = $hpcsched_opts['confirm'] ?? null;
+	$retire    = $hpcsched_opts['retire'] ?? null;
 
 	if ($clusterId === false || !ctype_digit($hpcsched_opts['cluster']) || !in_array($fmt, array('text', 'json'), true)
+		|| ($retire !== null && (trim($retire) === '' || mb_strlen($retire, 'UTF-8') > 64))
 		|| ($confirm !== null && !preg_match('/^[a-f0-9]{16}$/D', $confirm))) {
-		fwrite(STDERR, 'ERROR: Invalid cluster, format or confirmation hash' . PHP_EOL . $hpcsched_cli_usage);
+		fwrite(STDERR, 'ERROR: Invalid cluster, retirement name, format or confirmation hash' . PHP_EOL . $hpcsched_cli_usage);
 		exit(2);
 	}
 
 	$repo = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
 
 	try {
-		$plan = $repo->mapNodes($clusterId, hpcsched_poller_interval(), $confirm);
+		$plan = $repo->mapNodes($clusterId, hpcsched_poller_interval(), $confirm, $retire);
 	} catch (PDOException | JsonException $error) {
 		fwrite(STDERR, 'ERROR: Could not read or save the node mappings.' . PHP_EOL);
 		exit(1);
@@ -142,7 +144,7 @@ if ($hpcsched_cmd === 'map-nodes') {
 
 	$count = 0;
 	foreach ($plan->mappings as $row) {
-		if ($row['state'] === 'proposed') {
+		if ($row['state'] === 'proposed' || $row['state'] === 'retire') {
 			$count++;
 		}
 	}
@@ -157,12 +159,16 @@ if ($hpcsched_cmd === 'map-nodes') {
 		), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL);
 	} else {
 		foreach ($plan->mappings as $row) {
-			fwrite(STDOUT, sprintf('%s node=%s hostname=%s address=%s device=%s device_hostname=%s description=%s tier=%s' . PHP_EOL,
+			fwrite(STDOUT, sprintf('%s node=%s hostname=%s address=%s device=%s device_hostname=%s description=%s tier=%s claimed_by_clusters=%s' . PHP_EOL,
 				$row['state'], json_encode($row['node_name']), json_encode($row['hostname']), json_encode($row['address']),
-				$row['host_id'] ?? '-', json_encode($row['device_hostname']), json_encode($row['description']), $row['tier'] ?? '-'));
+				$row['host_id'] ?? '-', json_encode($row['device_hostname']), json_encode($row['description']), $row['tier'] ?? '-', json_encode($row['claimed_by_clusters'])));
 		}
 
-		if ($confirm === null) {
+		if ($retire !== null) {
+			fwrite(STDOUT, ($confirm === null
+				? 'To retire this mapping only, repeat the same command with --confirm=' . $plan->id
+				: 'Retired the mapping. Preview again before confirming a replacement.') . PHP_EOL);
+		} elseif ($confirm === null) {
 			fwrite(STDOUT, sprintf('Cluster %d, plan %s: %d proposed mappings.', $clusterId, $plan->id, $count) . PHP_EOL);
 			if ($count > 0) {
 				fwrite(STDOUT, 'To confirm these proposals, repeat with --confirm=' . $plan->id . PHP_EOL);

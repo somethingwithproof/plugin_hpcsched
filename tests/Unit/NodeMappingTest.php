@@ -42,6 +42,8 @@ beforeEach(function () {
 			['id' => 11, 'hostname' => '10'], ['id' => 12, 'hostname' => 'idle'],
 			['id' => 13, 'hostname' => 'other'], ['id' => 14, 'hostname' => 'shared.a'], ['id' => 15, 'hostname' => 'shared.b'],
 		],
+		'SELECT n.name AS active_name' => [],
+		'SELECT DISTINCT host_id, cluster_id' => [],
 		'FROM plugin_hpcsched_node_map' => [
 			['node_name' => 'absent', 'host_id' => 13, 'match_state' => 'confirmed', 'source' => 'manual'],
 			['node_name' => 'idle', 'host_id' => 12, 'match_state' => 'confirmed', 'source' => 'cli'],
@@ -152,4 +154,84 @@ it('does not write if the database rolled back the reads before confirmation', f
 
 	expect(fn () => $this->repo->mapNodes(1, 60, $plan->id))->toThrow(DatabaseError::class)
 		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'BEGIN']);
+});
+
+it('keeps the saved spelling and confirms unrelated pairs after a database name collision', function () {
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_node '][2] = ['name' => 'N01'];
+	$rows['FROM host'][] = ['id' => 16, 'hostname' => 'N01'];
+	$rows['FROM plugin_hpcsched_node_map'][] = [
+		'node_name' => 'n01', 'host_id' => 17, 'match_state' => 'confirmed', 'source' => 'manual',
+	];
+	$rows = ['SELECT n.name AS active_name' => [['active_name' => 'N01']]] + $rows;
+	$plan = $this->repo->mapNodes(1, 60);
+	$states = array_column($plan->mappings, 'state', 'node_name');
+
+	expect($states['N01'])->toBe('conflict')
+		->and($states['n01'])->toBe('absent')
+		->and($states[10])->toBe('proposed');
+
+	$this->repo->mapNodes(1, 60, $plan->id);
+	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
+	expect(array_column($writes, 'params'))->toBe([[1, '10', 11, 'confirmed', 1, 'cli', 100000]]);
+});
+
+it('invalidates a reviewed pair when another cluster claims its device', function () {
+	$plan = $this->repo->mapNodes(1, 60);
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'SELECT DISTINCT host_id, cluster_id' => [
+			['host_id' => 11, 'cluster_id' => 2],
+			['host_id' => 11, 'cluster_id' => 4],
+			['host_id' => 12, 'cluster_id' => 3],
+		],
+	] + $GLOBALS['__hpcsched_db_rows'];
+
+	expect(fn () => $this->repo->mapNodes(1, 60, $plan->id))->toThrow(RuntimeException::class, 'changed');
+	$changed = $this->repo->mapNodes(1, 60);
+	$this->repo->mapNodes(1, 60, $changed->id);
+
+	expect($changed->mappings[0]['state'])->toBe('ambiguous')
+		->and($changed->mappings[0]['claimed_by_clusters'])->toBe([2, 4])
+		->and($changed->mappings[1]['state'])->toBe('confirmed')
+		->and($changed->mappings[1]['claimed_by_clusters'])->toBe([3])
+		->and(implode(' ', array_column($GLOBALS['__hpcsched_db_exec'], 'sql')))->not->toContain('plugin_hpcsched_node_map');
+});
+
+it('retires only an explicitly reviewed absent CLI mapping in a separate plan', function () {
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][0]['source'] = 'cli';
+	$ordinary = $this->repo->mapNodes(1, 60);
+	$retire   = $this->repo->mapNodes(1, 60, null, 'absent');
+
+	expect($retire->id)->not->toBe($ordinary->id)
+		->and(array_column($retire->mappings, 'state', 'node_name'))->toBe(['absent' => 'retire']);
+	expect(fn () => $this->repo->mapNodes(1, 60, $ordinary->id, 'absent'))->toThrow(RuntimeException::class);
+
+	$this->repo->mapNodes(1, 60, $retire->id, 'absent');
+	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
+	expect(array_column($writes, 'params'))->toBe([[1, 'absent', 13, 'cli', 'confirmed']])
+		->and(implode('', array_column($writes, 'sql')))->toContain('DELETE FROM plugin_hpcsched_node_map');
+});
+
+it('refuses retirement for present, manual, unknown or still scheduled mappings', function (string $name) {
+	if ($name === 'scheduled') {
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][0]['source'] = 'cli';
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_maint_link'] = [['c' => 1]];
+		$name = 'absent';
+	}
+
+	expect(fn () => $this->repo->mapNodes(1, 60, null, $name))->toThrow(RuntimeException::class);
+	expect(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->not->toContain('COMMIT');
+})->with(['idle', 'absent', 'unknown', 'scheduled']);
+
+it('can retire an empty automatic placeholder left by a controller change', function () {
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][0] = [
+		'node_name' => 'absent', 'host_id' => 0, 'match_state' => 'unmatched', 'source' => 'auto',
+	];
+
+	$plan = $this->repo->mapNodes(1, 60, null, 'absent');
+	expect($plan->mappings[0]['host_id'])->toBeNull()
+		->and($plan->mappings[0]['state'])->toBe('retire');
+	$this->repo->mapNodes(1, 60, $plan->id, 'absent');
+	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
+	expect(array_column($writes, 'params'))->toBe([[1, 'absent', 0, 'auto', 'unmatched']]);
 });

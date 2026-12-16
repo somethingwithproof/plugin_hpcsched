@@ -143,7 +143,10 @@ remain valid. If a mapping is unconfirmed, the plugin leaves its existing
 windows untouched until they expire. Alerts can then resume even if the
 node is still drained or reserved.
 
-After a fresh collection, preview one cluster. Replace `1` with its ID.
+Run `map-nodes` and `sync-maint` against the primary Cacti database.
+Remote pollers receive cluster settings through replication. They do
+not receive these confirmations. After a fresh collection, preview one
+cluster. Replace `1` with its ID.
 
 ```sh
 php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --format=json
@@ -153,6 +156,8 @@ Review **every** `proposed` pair in `mappings`. Compare the node name,
 hostname and address with the Cacti device ID, hostname and description.
 The command skips ambiguous, unmatched, conflicting and absent nodes.
 Generated cluster devices under `.hpcsched.invalid` cannot be targets.
+Check `claimed_by_clusters` for saved device claims in other clusters.
+A claim blocks a new proposal. Existing confirmations remain visible.
 
 Confirmation saves all proposed pairs together. If any pair is wrong,
 correct the inventory and preview again. Otherwise, replace `PLAN_HASH`
@@ -167,6 +172,33 @@ Check the applied count and verify that the second preview shows the
 expected pairs as `confirmed`. If the plan changes or the snapshot goes
 stale, collect fresh data and review a new preview before retrying.
 Keep confirmation out of scheduled jobs.
+
+### Review a renamed node or a different controller
+
+A missing node retains its mapping. If a new name conflicts with the old
+one, verify the rename in Slurm and Cacti, including capitalization. For a
+mapping confirmed with this CLI or an empty automatic mapping left by a
+controller change, preview retirement of the absent name. If it still
+owns a schedule, review and apply the normal maintenance plan before
+changing controllers. Retirement refuses any remaining schedule link. Do
+not retire a name during a temporary collection outage.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --format=json
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --confirm=PLAN_HASH
+```
+
+Replace `n01` with the exact old spelling. Check the device ID (empty
+for a cleared mapping) and use the retirement preview’s own `plan_id`.
+This removes only the reviewed
+mapping. It leaves the Cacti device in place. Preview and confirm the
+replacement name separately.
+
+Changing the poller, transport, active Slurm configuration path or REST
+URL through the primary cluster editor or configuration import requires
+fresh collection and review of CLI mappings. An endpoint change behind
+an unchanged path or URL is invisible to the plugin. Pause scheduled
+applies before making that change and check every device again.
 
 ## Preview and renew maintenance
 
