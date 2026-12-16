@@ -124,6 +124,10 @@ if (!function_exists('db_fetch_row_prepared')) {
 	function db_fetch_row_prepared($sql, $params = [], $log = true, $db_conn = false, $log_function = null) {
 		$rows = hpcsched_test_rows($sql);
 
+		if ($rows === false) {
+			return false;
+		}
+
 		return is_array($rows) && isset($rows[0]) ? $rows[0] : [];
 	}
 }

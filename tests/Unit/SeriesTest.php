@@ -230,6 +230,56 @@ describe('cluster and partition data inputs (REQ-OBJ-005, REQ-QUEUE-001 to REQ-Q
 			->and(series_pairs(series_answerer()->cluster(43))['age'])->toBe('U');
 	});
 
+	it('keeps age and the other counts when a count query fails, then retries on cache expiry', function (string $table, string $missing, string $available, string $expected) {
+		series_tables();
+		$clock  = new FixedClock(SERIES_T);
+		$series = new ClusterSeries(new ClusterRepository(false, $clock), new SeriesRepository(false), new FreshnessEvaluator($clock), $clock, 60);
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_' . $table] = false;
+		$pairs = series_pairs($series->cluster(42));
+
+		expect($pairs[$missing])->toBe('U')
+			->and($pairs[$available])->toBe($expected)
+			->and($pairs['age'])->toBe('10')
+			->and($series->partitions(42, 'get', $missing, 'gpu'))->toBe('U')
+			->and($series->partitions(42, 'query', $missing))->toBe("batch!U\ngpu!U\n")
+			->and($series->partitions(42, 'get', $available, 'gpu'))->not->toBe('U');
+
+		series_tables();
+		$clock->advance(30);
+		expect($series->partitions(42, 'get', 'pending', 'gpu'))->toBe('2')
+			->and($series->partitions(42, 'get', 'nodes_total', 'gpu'))->toBe('5');
+	})->with([
+		['job_count', 'pending', 'nodes_total', '8'],
+		['node_count', 'nodes_total', 'pending', '63'],
+	]);
+
+	it('keeps cluster counts when partition discovery fails without reporting an empty index', function () {
+		series_tables();
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_partition'] = false;
+		$series = series_answerer();
+
+		expect($series->partitions(42, 'index'))->toBe('')
+			->and($series->partitions(42, 'num_indexes'))->toBe('')
+			->and($series->partitions(42, 'query', 'name'))->toBe('')
+			->and($series->partitions(42, 'get', 'pending', 'gpu'))->toBe('U')
+			->and(series_pairs($series->cluster(42))['pending'])->toBe('63');
+	});
+
+	it('keeps the next device pollable when the snapshot cannot be read', function (string $source) {
+		series_tables();
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_' . $source] = false;
+		$series = series_answerer();
+		$pairs  = series_pairs($series->cluster(42));
+
+		expect($pairs)->toHaveCount(33)
+			->and(array_unique($pairs))->toBe(['pending' => 'U'])
+			->and($series->partitions(42, 'get', 'pending', 'gpu'))->toBe('U');
+
+		series_tables();
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_cluster WHERE host_id'][0]['host_id'] = 43;
+		expect(series_pairs($series->cluster(43))['pending'])->toBe('63');
+	})->with(['cluster WHERE host_id', 'section']);
+
 	it('turns counts U once the snapshot is stale, and keeps age numeric (REQ-ALERT-001, REQ-ALERT-002)', function () {
 		series_tables(400);
 		$pairs = series_pairs(series_answerer()->cluster(42));
