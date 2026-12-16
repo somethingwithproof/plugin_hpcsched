@@ -213,23 +213,42 @@ it('rolls back a snapshot when the stored node count cannot be read', function (
 		->and(hpcsched_sql())->not->toContain('COMMIT');
 });
 
-it('keeps a failed section\'s previous rows and marks it failed', function () {
-	$responses            = hpcsched_fixture_responses();
-	$responses['/nodes/'] = new HttpResponse(500, [], '');
-	$run                  = hpcsched_reader_for($responses, new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
-	$sql                  = hpcsched_sql();
+it('keeps a failed section\'s previous rows and marks it failed', function (string $section, int $status, string $body, ErrorClass $error) {
+	$responses = hpcsched_fixture_responses();
+	$responses["/$section/"] = new HttpResponse($status, [], $body);
+	$run = hpcsched_reader_for($responses, new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
+	$sql = hpcsched_sql();
+	$table = $section === 'nodes' ? 'node' : 'reservation';
 
 	expect($run->outcome)->toBe(RunOutcome::Partial)
-		->and($run->error)->toBe(ErrorClass::Failed)
+		->and($run->error)->toBe($error)
 		->and($run->lastSuccess)->toBe(0)
 		->and($run->lastFailure)->toBe(100000)
-		->and(in_array('DELETE FROM plugin_hpcsched_node WHERE cluster_id = ?', $sql, true))->toBeFalse()
+		->and($sql)->not->toContain("DELETE FROM plugin_hpcsched_$table WHERE cluster_id = ?")
 		->and(in_array('DELETE FROM plugin_hpcsched_job_count WHERE cluster_id = ?', $sql, true))->toBeTrue();
 
-	$failed = array_values(array_filter($GLOBALS['__hpcsched_db_exec'], fn (array $s): bool => str_starts_with($s['sql'], 'INSERT INTO plugin_hpcsched_section') && $s['params'][1] === 'nodes'));
+	$failed = array_values(array_filter($GLOBALS['__hpcsched_db_exec'], fn (array $s): bool => str_starts_with($s['sql'], 'INSERT INTO plugin_hpcsched_section') && $s['params'][1] === $section));
 
-	expect($failed[0]['params'])->toBe([1, 'nodes', 'failed', 'failed', 100000])
+	expect($failed[0]['params'])->toBe([1, $section, 'failed', $error->value, 100000])
 		->and($failed[0]['sql'])->not->toContain('observed_at');
+})->with([
+	'HTTP failure' => ['nodes', 500, '', ErrorClass::Failed],
+	'empty object' => ['nodes', 200, '{"nodes":{}}', ErrorClass::Malformed],
+	'empty objects' => ['reservations', 200, '{"reservations":{}, "errors":{}}', ErrorClass::Malformed],
+	'reported error' => ['nodes', 200, '{"nodes":{},"errors":[{"error":"Access/permission denied"}]}', ErrorClass::Access],
+	'numeric keys' => ['reservations', 200, '{"reservations":{"0":{"name":"other"}}}', ErrorClass::Malformed],
+	'null row' => ['reservations', 200, '{"reservations":[null]}', ErrorClass::Malformed],
+	'partial list' => ['nodes', 200, '{"nodes":[{"name":"n01","state":["IDLE"]},false]}', ErrorClass::Malformed],
+]);
+
+it('publishes genuinely empty lists so Maint can end windows for removed nodes and reservations', function () {
+	$responses = hpcsched_fixture_responses();
+	$responses['/nodes/'] = new HttpResponse(200, [], '{"nodes":[],"reservations":{}}');
+	$responses['/reservations/'] = new HttpResponse(200, [], '{"reservations":[]}');
+	$run = hpcsched_reader_for($responses, new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
+
+	expect($run->outcome)->toBe(RunOutcome::Completed)
+		->and(hpcsched_sql())->toContain('DELETE FROM plugin_hpcsched_node WHERE cluster_id = ?', 'DELETE FROM plugin_hpcsched_reservation WHERE cluster_id = ?');
 });
 
 it('writes nothing when the transaction ends part way, leaving the previous snapshot (REQ-READ-003)', function () {
