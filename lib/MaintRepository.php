@@ -35,6 +35,89 @@ final class MaintRepository {
 	}
 
 	/**
+	 * Read the controller, records and scheduler rows from one publication
+	 * even if the server normally uses READ COMMITTED.
+	 *
+	 * @param \Closure(): MaintSyncPlan $read
+	 */
+	public function readPlan(\Closure $read): ?MaintSyncPlan {
+		if (db_execute_prepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', [], true, $this->connection) === false
+			|| !db_begin_transaction($this->connection)) {
+			return null;
+		}
+
+		try {
+			$plan = $read();
+		} catch (DatabaseError) {
+			return null;
+		} finally {
+			$complete = $this->inTransaction() && db_rollback_transaction($this->connection);
+		}
+
+		return $complete ? $plan : null;
+	}
+
+	/** A deadlock can end the transaction before the next statement. */
+	private function inTransaction(): bool {
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
+	}
+
+	/**
+	 * Each action already has its own transaction. Lock the controller
+	 * and publication records until commit, rejecting superseded plans.
+	 */
+	private function beginChange(MaintAction $action): bool {
+		if (!db_begin_transaction($this->connection)) {
+			return false;
+		}
+
+		$ready = false;
+
+		try {
+			$ready = $this->snapshotCurrent($action) && $this->inTransaction();
+		} catch (DatabaseError) {
+			return false;
+		} finally {
+			if (!$ready && $this->inTransaction()) {
+				db_rollback_transaction($this->connection);
+			}
+		}
+
+		return $ready;
+	}
+
+	/** Compare the locked rows with the records used to build the plan. */
+	private function snapshotCurrent(MaintAction $action): bool {
+		$snapshot = $action->snapshot;
+		if ($snapshot === null) {
+			// Direct repository callers have no scheduler plan.
+			return true;
+		}
+
+		$row = Row::one(db_fetch_row_prepared(
+			'SELECT * FROM plugin_hpcsched_cluster WHERE id = ? FOR UPDATE',
+			[$action->clusterId], true, $this->connection,
+		));
+		$cluster = $row === null ? null : Cluster::fromRow($row);
+
+		if ($cluster === null || !$cluster->enabled() || $cluster->updatedAt !== $snapshot['updatedAt']) {
+			return false;
+		}
+
+		$sections  = (new SeriesRepository($this->connection))->sections($action->clusterId, true);
+		$evaluator = new FreshnessEvaluator($this->clock);
+
+		foreach ($snapshot['sections'] as $name => $record) {
+			if (($sections[$name] ?? null) != $record
+				|| !ClusterValues::usable($cluster, $sections, $record->section, $evaluator, $snapshot['interval'])) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Whether the Cacti Maint plugin tables exist in this database.
 	 */
 	public function maintTablesAvailable(): bool {
@@ -118,7 +201,7 @@ final class MaintRepository {
 	 * @return int
 	 */
 	public function createSchedule(MaintAction $action, string $scheduleName): int {
-		if (!db_begin_transaction($this->connection)) {
+		if (!$this->beginChange($action)) {
 			return 0;
 		}
 
@@ -172,7 +255,7 @@ final class MaintRepository {
 			return false;
 		}
 
-		if (!db_begin_transaction($this->connection)) {
+		if (!$this->beginChange($action)) {
 			return false;
 		}
 
@@ -218,7 +301,7 @@ final class MaintRepository {
 	 * @return bool
 	 */
 	public function removeSchedule(MaintAction $action): bool {
-		if (!db_begin_transaction($this->connection)) {
+		if (!$this->beginChange($action)) {
 			return false;
 		}
 

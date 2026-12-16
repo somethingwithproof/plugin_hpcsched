@@ -165,10 +165,11 @@ if ($hpcsched_cmd === 'sync-maint') {
 
 	if ($fmt === 'json') {
 		$encoded = json_encode(array(
-			'mode'    => 'apply',
-			'plan_id' => $outcome['plan']->id(),
-			'applied' => $outcome['applied'],
-			'errors'  => $outcome['errors'],
+			'mode'     => 'apply',
+			'plan_id'  => $outcome['plan']->id(),
+			'applied'  => $outcome['applied'],
+			'errors'   => $outcome['errors'],
+			'warnings' => $outcome['plan']->warnings,
 		), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 		fwrite(STDOUT, (string) $encoded . PHP_EOL);
 	} else {

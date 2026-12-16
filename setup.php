@@ -740,6 +740,7 @@ function hpcsched_maint_synchronizer(): \Somethingwithproof\Hpcsched\MaintSynchr
 		new \Somethingwithproof\Hpcsched\MaintRepository(false, $clock),
 		new \Somethingwithproof\Hpcsched\NodeMatcher(),
 		$clock,
+		pollerInterval: hpcsched_poller_interval(),
 	);
 }
 

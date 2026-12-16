@@ -37,10 +37,12 @@ final class SeriesRepository {
 	/**
 	 * @return array<string, SectionRecord> section value => record
 	 */
-	public function sections(int $clusterId): array {
+	public function sections(int $clusterId, bool $lock = false): array {
 		$out = [];
 
-		foreach (Row::rows(db_fetch_assoc_prepared('SELECT * FROM plugin_hpcsched_section WHERE cluster_id = ?', [$clusterId], true, $this->connection)) as $row) {
+		$sql = 'SELECT * FROM plugin_hpcsched_section WHERE cluster_id = ?' . ($lock ? ' FOR UPDATE' : '');
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
 			$record = SectionRecord::fromRow($row);
 
 			if ($record !== null) {
