@@ -25,6 +25,7 @@ use Somethingwithproof\Hpcsched\MaintSynchronizer;
 use Somethingwithproof\Hpcsched\NodeMapRepository;
 use Somethingwithproof\Hpcsched\NodeMatcher;
 use Somethingwithproof\Hpcsched\NodeMatchState;
+use Somethingwithproof\Hpcsched\NodeState;
 use Somethingwithproof\Hpcsched\ReplicatorRepository;
 use Somethingwithproof\Hpcsched\ShareRecord;
 use Somethingwithproof\Hpcsched\ShareSummary;
@@ -410,6 +411,35 @@ it('applies the selected states without filtering active reservations', function
 	['down', ['n02' => 'reservation', 'n03' => 'down', 'n05' => 'down']],
 	['drain,down', ['n01' => 'drain', 'n02' => 'reservation', 'n03' => 'down', 'n04' => 'drain', 'n05' => 'down']],
 	['none', ['n02' => 'reservation']],
+]);
+
+it('requires a drain flag for explicit maintenance even when FAIL looks drained', function (string $raw, ?string $states, bool $eligible) {
+	$now = time();
+	hpcsched_maint_fixture(new FixedClock($now));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_node '][0] = ['name' => 'n01', 'state' => NodeState::fromFlags(explode('+', $raw))->value, 'raw_state' => $raw];
+	$rows['FROM plugin_hpcsched_reservation'][0]['end_time'] = $now + 7200;
+	$rows['FROM plugin_hpcsched_maint_link'] = [];
+
+	$sync = $states === null ? hpcsched_maint_synchronizer() : hpcsched_maint_synchronizer($states);
+	$plan = $sync->plan(1);
+	$repeat = 'sync-maint --apply --cluster=1' . ($states === null ? '' : ' --states=' . $states) . ' before expiry';
+	$expected = $eligible ? ['n01' => 'drain', 'n02' => 'reservation'] : ['n02' => 'reservation'];
+
+	expect(array_column($plan->actions, 'reasonKind', 'nodeName'))->toBe($expected)
+		->and($plan->warnings[0])->toContain($repeat);
+	$result = $sync->apply(1);
+	expect($result['errors'])->toBe([])
+		->and($result['applied'])->toBe(count($expected))
+		->and(array_column($result['plan']->actions, 'reasonKind', 'nodeName'))->toBe($expected);
+})->with([
+	['IDLE+FAIL', 'drain', false],
+	['ALLOCATED+FAIL', 'drain', false],
+	['IDLE+FAIL', 'drain,down', false],
+	['IDLE+FAIL+DRAIN', 'drain', true],
+	['ALLOCATED+FAIL+DRAIN', 'drain,down', true],
+	['IDLE+FAIL', null, true],
+	['ALLOCATED+FAIL', null, true],
 ]);
 
 it('ends excluded windows only for confirmed devices on a current snapshot', function () {
