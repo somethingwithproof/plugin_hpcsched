@@ -38,7 +38,7 @@ const HPCSCHED_TABLES = [
 	'plugin_hpcsched_share',
 ];
 
-const HPCSCHED_HOOKS = ['abilities_register', 'api_register_resources', 'auth_alternate_realms', 'casc_register_providers', 'config_arrays', 'config_settings', 'device_remove', 'doctor_register_checks', 'doctor_register_debug_info', 'draw_navigation_text', 'poller_bottom', 'replicate_out'];
+const HPCSCHED_HOOKS = ['abilities_register', 'api_device_new', 'api_register_resources', 'auth_alternate_realms', 'casc_register_providers', 'config_arrays', 'config_settings', 'device_remove', 'doctor_register_checks', 'doctor_register_debug_info', 'draw_navigation_text', 'poller_bottom', 'replicate_out'];
 
 const HPCSCHED_T = 1800000000;
 
@@ -55,7 +55,7 @@ it('installs fresh with tracked tables, hooks, and three realms, leaving the plu
 
 	expect($state['plugin']['status'])->toEqual('4')
 		->and($state['plugin']['version'])->toEqual(HPCSCHED_VERSION)
-		->and($state['schema'])->toEqual('4')
+		->and($state['schema'])->toEqual('5')
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
 		->and(array_keys($state['hooks']))->toBe(HPCSCHED_HOOKS)
@@ -79,6 +79,42 @@ it('clears only the node mappings for devices removed through Cacti (REQ-MAP-004
 		->and($result['single'])->toBe(array_diff_key($before, ['n01' => true]))
 		->and($result['bulk'])->toBe(['n04' => $before['n04']])
 		->and($result['remaining'])->toBe([$before['n04']['host_id']]);
+});
+
+it('clears only mappings affected by a saved device rename (REQ-MAP-004)', function () {
+	lifecycle('install');
+	lifecycle('enable');
+	lifecycle('seed');
+
+	$result = lifecycle('rename_node_devices')['result'];
+	$before = $result['before'];
+	$released = ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'];
+
+	expect(array_keys($before))->toBe(['n01', 'n02', 'n03', 'n04'])
+		->and($result['label'])->toBe($before)
+		->and($result['hostname'])->toBe(array_replace($before, ['n02' => $released]))
+		->and($result['description'])->toBe(array_replace($before, ['n02' => $released, 'n03' => $released]))
+		->and($result['cleared'])->toBe(['n02', 'n03'])
+		->and($result['link'])->toBe(1);
+});
+
+it('blocks a renewal after a saved device rename and keeps a fresh confirmation through a late hook', function () {
+	lifecycle('install');
+	lifecycle('enable');
+	lifecycle('seed');
+
+	$result = lifecycle('delayed_device_rename')['result'];
+	$before = $result['before'];
+	$released = ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'];
+	$confirmed = array_replace($before['n01'], ['match_tier' => 3]);
+
+	expect($before['n01']['match_state'])->toBe('confirmed')
+		->and($result['renewed'])->toBeFalse()
+		->and($result['expiry'])->toBe(HPCSCHED_T + 600)
+		->and($result['pending'])->toBe(array_replace($before, ['n01' => $released]))
+		->and($result['proposal'])->toMatchArray(['node_name' => 'n01', 'state' => 'proposed', 'host_id' => $confirmed['host_id'], 'tier' => 3])
+		->and($result['after'])->toBe(array_replace($before, ['n01' => $confirmed]))
+		->and($result['replanned'])->toBeTrue();
 });
 
 it('releases only CLI confirmations when the saved controller changes', function () {
@@ -155,7 +191,7 @@ it('finishes an upgrade that was interrupted after creating only some tables', f
 	expect($state['result'])->toBeTrue()
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tables']['plugin_hpcsched_cluster'])->toBe(1)
-		->and($state['schema'])->toEqual('4')
+		->and($state['schema'])->toEqual('5')
 		->and($state['plugin']['version'])->toEqual(HPCSCHED_VERSION);
 });
 
@@ -167,7 +203,7 @@ it('does not advance past a migration that did not run', function () {
 	expect($stopped['result'])->toBeTrue()
 		->and($stopped['schema'])->toEqual('0');
 
-	expect(lifecycle('upgrade')['schema'])->toEqual('4');
+	expect(lifecycle('upgrade')['schema'])->toEqual('5');
 });
 
 it('upgrades a schema 1 install, adding the device column and the node counts, keeping its clusters', function () {
@@ -182,14 +218,14 @@ it('upgrades a schema 1 install, adding the device column and the node counts, k
 	$state = lifecycle('upgrade');
 
 	expect($state['result'])->toBeTrue()
-		->and($state['schema'])->toEqual('4')
+		->and($state['schema'])->toEqual('5')
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
 		->and($state['tables']['plugin_hpcsched_cluster'])->toBe(1)
 		->and($state['columns'])->toContain('host_id');
 });
 
-it('upgrades a schema 2 install to schema 4 idempotently, keeping clusters', function () {
+it('upgrades a schema 2 install to schema 5 idempotently, keeping clusters', function () {
 	lifecycle('install');
 	lifecycle('seed');
 	lifecycle('make_schema_2');
@@ -202,7 +238,7 @@ it('upgrades a schema 2 install to schema 4 idempotently, keeping clusters', fun
 
 	$first = lifecycle('upgrade');
 	expect($first['result'])->toBeTrue()
-		->and($first['schema'])->toEqual('4')
+		->and($first['schema'])->toEqual('5')
 		->and($first['plugin']['version'])->toEqual(HPCSCHED_VERSION)
 		->and(array_keys($first['tables']))->toBe(HPCSCHED_TABLES)
 		->and($first['tracked'])->toBe(HPCSCHED_TABLES)
@@ -211,7 +247,7 @@ it('upgrades a schema 2 install to schema 4 idempotently, keeping clusters', fun
 
 	$second = lifecycle('upgrade');
 	expect($second['result'])->toBeTrue()
-		->and($second['schema'])->toEqual('4')
+		->and($second['schema'])->toEqual('5')
 		->and($second['tables']['plugin_hpcsched_cluster'])->toBe(1)
 		->and($second['tracked'])->toBe(HPCSCHED_TABLES)
 		->and($second['hooks'])->toBe($first['hooks']);
@@ -223,7 +259,7 @@ it('upgrades schema 3 and keeps only committed schedule changes through uninstal
 	lifecycle('make_schema_3');
 	lifecycle('set_schema', '3');
 	$state = lifecycle('upgrade');
-	expect($state['schema'])->toEqual('4')
+	expect($state['schema'])->toEqual('5')
 		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
 		->and($state['tables']['plugin_hpcsched_maint_audit'])->toBe(0);
 
@@ -242,6 +278,26 @@ it('upgrades schema 3 and keeps only committed schedule changes through uninstal
 		]);
 	expect(lifecycle('upgrade')['tables']['plugin_hpcsched_maint_audit'])->toBe(3)
 		->and(lifecycle('uninstall')['tables']['plugin_hpcsched_maint_audit'])->toBe(3);
+});
+
+it('backfills schema 4 confirmations from live devices once and preserves them on retry', function () {
+	lifecycle('install');
+	lifecycle('seed');
+	$state = lifecycle('upgrade_device_mappings');
+	$result = $state['result'];
+
+	expect($result['from'])->toBe(4)
+		->and($result['unnamed'])->toBe(1)
+		->and($result['before']['n03'])->toMatchArray(['match_tier' => 3, 'match_state' => 'confirmed'])
+		->and($result['upgraded'])->toBeTrue()
+		->and($result['identities'])->toBe(4)
+		->and($result['after'])->toBe($result['before'])
+		->and($result['retry'])->toBeTrue()
+		->and($result['repeated'])->toBe(array_replace($result['before'], [
+			'n02' => ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'],
+		]))
+		->and($state['schema'])->toEqual('5')
+		->and($state['tracked'])->toBe(HPCSCHED_TABLES);
 });
 
 it('imports the templates and the query file on install, and a reinstall creates no Cacti object (REQ-OBJ-001)', function () {

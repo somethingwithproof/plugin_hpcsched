@@ -182,13 +182,32 @@ Keep confirmation out of scheduled jobs.
 
 ### Review a renamed node or a different controller
 
+Schema 5 records the device hostname for each confirmation. For matches
+based on a description it also checks the description. The plugin stores
+a digest of these values and ignores case and trailing dots.
+
+**Before upgrading**, pause scheduled maintenance syncs. The upgrade
+uses the device names available at upgrade time. It cannot tell whether
+a device was previously renamed. Review the confirmed pairs against
+your inventory before resuming syncs.
+
+After an upgrade, changing a hostname invalidates the device’s confirmed
+associations, including manual confirmations. Changing only the description
+affects matches that relied on it. Existing windows keep their expiry
+times. Preview and confirm any new matches before the next sync.
+
+If the save hook is interrupted, previews and maintenance writes still
+check the saved identity. If the Cacti log reports a mapping update
+failure, review the affected cluster with `map-nodes`. Check other
+clusters for retained claims before assigning a replacement device.
+
 A missing node retains its mapping. If a new name conflicts with the old
 one, verify the rename in Slurm and Cacti, including capitalization. For a
 mapping confirmed with this CLI or an empty automatic mapping left by a
-controller change, preview retirement of the absent name. If it still
-owns a live window, wait for expiry. Retirement stops if the plugin
-cannot verify the schedule and device. Do not retire a name during a
-temporary collection outage.
+controller change or device rename, preview retirement of the absent
+name. If it still owns a live window, wait for expiry. Retirement stops
+if the plugin cannot verify the schedule and device. Do not retire a
+name during a temporary collection outage.
 
 ```sh
 php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --format=json

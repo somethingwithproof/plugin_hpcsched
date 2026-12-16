@@ -221,6 +221,36 @@ it('names every hook function that setup.php defines', function () {
 	}
 });
 
+it('checks the saved device only and returns the full hook payload', function () {
+	$GLOBALS['__hpcsched_db_exec'] = [];
+	$save = ['id' => '21', 'hostname' => 'n01.local', 'description' => 'Node', 'notes' => 'Edited'];
+
+	expect(Schema::HOOKS['api_device_new']($save))->toBe($save);
+	$writes = $GLOBALS['__hpcsched_db_exec'];
+	expect($writes)->toHaveCount(1)
+		->and($writes[0]['params'][1])->toBe(21);
+});
+
+it('does not release mappings without a positive device ID', function (mixed $device) {
+	$GLOBALS['__hpcsched_db_exec'] = [];
+
+	expect(hpcsched_api_device_new($device))->toBe($device)
+		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+})->with([[null], [[]], [['id' => -1]], [['id' => '0']], [['id' => 'two']]]);
+
+it('logs a failed release without interrupting Cacti device edits', function () {
+	$GLOBALS['__hpcsched_log']     = [];
+	$GLOBALS['__hpcsched_db_fail'] = ['UPDATE plugin_hpcsched_node_map'];
+	$save = ['id' => 35, 'hostname' => 'n01', 'description' => 'node'];
+
+	try {
+		expect(hpcsched_api_device_new($save))->toBe($save)
+			->and(json_encode($GLOBALS['__hpcsched_log']))->toContain('device 35');
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
+});
+
 it('defines plugin tables with the plugin prefix, a key, and no credential column (REQ-CRED-001)', function () {
 	foreach (Schema::tables() as $table => $definition) {
 		expect($table)->toStartWith('plugin_hpcsched_')

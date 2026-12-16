@@ -466,6 +466,23 @@ function hpcsched_device_access(): \Somethingwithproof\Hpcsched\DeviceAccess {
 	);
 }
 
+/** Cacti also calls api_device_new after successful edits to existing devices. */
+function hpcsched_api_device_new(mixed $device): mixed {
+	if (hpcsched_boot() && is_array($device)) {
+		$id = \Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1);
+
+		if ($id > 0) {
+			$maps = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
+
+			if (!$maps->releaseRenamedDevice($id)) {
+				\Somethingwithproof\Hpcsched\Log::error(sprintf('Cannot clear node mappings for renamed device %d', $id));
+			}
+		}
+	}
+
+	return $device;
+}
+
 /**
  * device_remove hook: a deleted device no longer carries a cluster. The
  * cluster and its snapshot stay, and other devices are untouched.

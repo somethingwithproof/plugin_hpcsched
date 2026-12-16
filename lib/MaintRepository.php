@@ -216,7 +216,8 @@ final class MaintRepository {
 		$sql = "SELECT COUNT(*) FROM plugin_hpcsched_node_map AS m
 			INNER JOIN host AS h ON h.id = m.host_id AND h.deleted = ''
 				AND LOWER(h.hostname) NOT REGEXP '[.]hpcsched[.]invalid[.]*[[:space:]]*$'
-			WHERE m.cluster_id = ? AND m.node_name = ? AND m.match_state = ?";
+			WHERE m.cluster_id = ? AND m.node_name = ? AND m.match_state = ?
+				AND m.device_identity = " . NodeMapRepository::DEVICE_IDENTITY_SQL;
 		$params = [$action->clusterId, $action->nodeName, NodeMatchState::Confirmed->value];
 
 		if ($action->operation !== 'remove') {

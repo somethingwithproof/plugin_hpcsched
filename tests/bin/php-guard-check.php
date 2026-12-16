@@ -78,6 +78,11 @@ function guard_call_shims() {
 		guard_expect(hpcsched_draw_navigation_text($nav) === $nav, 'draw_navigation_text returns the navigation unchanged');
 	}
 
+	$device = array('id' => 12, 'hostname' => 'node.invalid', 'description' => 'Compute');
+	if (function_exists('hpcsched_api_device_new')) {
+		guard_expect(hpcsched_api_device_new($device) === $device, 'api_device_new returns the device unchanged');
+	}
+
 	// Core's own dispatch, as every page load does.
 	api_plugin_hook('config_arrays');
 	api_plugin_hook('config_settings');
@@ -114,7 +119,12 @@ if (!$supported && ($preexisting['status'] == 1 || $preexisting['hooks'] > 0)) {
 		$expected = array_keys(\Somethingwithproof\Hpcsched\Schema::tables());
 		sort($expected);
 		guard_expect($state['tables'] === $expected, 'installed tables match the schema (' . implode(', ', $state['tables']) . ')');
-		guard_expect($state['hooks'] === 12 && $state['realms'] === 3, 'hooks and realms are registered');
+		$hooks = array_column(db_fetch_assoc("SELECT hook, `function` FROM plugin_hooks WHERE name = 'hpcsched'"), 'function', 'hook');
+		$expectedHooks = \Somethingwithproof\Hpcsched\Schema::HOOKS;
+		ksort($hooks);
+		ksort($expectedHooks);
+		guard_expect($hooks === $expectedHooks && $state['hooks'] === count($expectedHooks), 'each hook has the expected callback exactly once');
+		guard_expect($state['realms'] === 3, 'three realms are registered');
 	} else {
 		guard_expect($state['status'] == 2, 'plugin is left as needing configuration, not enabled (status ' . $state['status'] . ')');
 		guard_expect($state['tables'] === array() && $state['hooks'] === 0 && $state['realms'] === 0, 'no tables, hooks, or realms were created');

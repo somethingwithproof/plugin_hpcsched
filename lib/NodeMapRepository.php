@@ -27,6 +27,19 @@ namespace Somethingwithproof\Hpcsched;
  */
 final class NodeMapRepository {
 	/**
+	 * Share normalization across upgrade, confirmation, save and maintenance.
+	 * Only tier 3 depends on the description.
+	 */
+	public const DEVICE_IDENTITY_SQL = "SHA2(CONCAT(
+		LOWER(TRIM(TRAILING '.' FROM TRIM(COALESCE(h.hostname, '')))), CHAR(0),
+		IF(m.match_tier = 3, LOWER(TRIM(TRAILING '.' FROM TRIM(COALESCE(h.description, '')))), '')
+	), 256)";
+
+	/** Look up the reviewed tier and host during the mapping write. */
+	private const REVIEWED_IDENTITY = '(SELECT ' . self::DEVICE_IDENTITY_SQL . "
+		FROM host AS h CROSS JOIN (SELECT ? AS match_tier) AS m WHERE h.id = ? AND h.deleted = '')";
+
+	/**
 	 * Construct a new NodeMapRepository instance.
 	 *
 	 * @param \PDO|false $connection
@@ -119,12 +132,39 @@ final class NodeMapRepository {
 	 * @return array<string, array{host_id: int, match_state: string, match_tier: int, source: string}>
 	 */
 	public function mappings(int $clusterId): array {
-		$out = [];
+		$staleHosts = [];
 
-		foreach (Row::rows(db_fetch_assoc_prepared('SELECT node_name, host_id, match_state, match_tier, source FROM plugin_hpcsched_node_map WHERE cluster_id = ? ORDER BY node_name', [$clusterId], true, $this->connection)) as $row) {
+		return $this->readMappings($clusterId, $staleHosts);
+	}
+
+	/**
+	 * An interrupted Cacti save can miss the post-save hook. Show stale
+	 * confirmations as released even in previews. Persist that repair only
+	 * inside the existing serializable confirmation transaction.
+	 *
+	 * @param array<int, true> $staleHosts
+	 *
+	 * @return array<string, array{host_id: int, match_state: string, match_tier: int, source: string}>
+	 */
+	private function readMappings(int $clusterId, array &$staleHosts): array {
+		$out = [];
+		$sql = "SELECT m.node_name, m.host_id, m.match_state, m.match_tier, m.source,
+			(m.match_state = 'confirmed' AND h.id IS NOT NULL AND m.device_identity <> "
+			. self::DEVICE_IDENTITY_SQL . ') AS stale_identity
+			FROM plugin_hpcsched_node_map AS m LEFT JOIN host AS h ON h.id = m.host_id
+			WHERE m.cluster_id = ? ORDER BY m.node_name';
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
 			$name = Row::string($row, 'node_name');
 
 			if ($name !== '') {
+				if (Row::int($row, 'stale_identity') === 1) {
+					$staleHosts[Row::int($row, 'host_id')] = true;
+					$out[$name] = ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'];
+
+					continue;
+				}
+
 				$out[$name] = [
 					'host_id'     => Row::int($row, 'host_id', 0, 0),
 					'match_state' => Row::string($row, 'match_state'),
@@ -236,7 +276,8 @@ final class NodeMapRepository {
 				throw new \RuntimeException('A complete, current node snapshot is required.');
 			}
 
-			$saved = $this->mappings($clusterId);
+			$staleHosts = [];
+			$saved = $this->readMappings($clusterId, $staleHosts);
 			$plan  = NodeMappingPlan::build(
 				$cluster, $nodes, $this->cactiHosts(), $saved,
 				$this->savedNameCollisions($clusterId), $this->otherClaims($clusterId),
@@ -262,6 +303,14 @@ final class NodeMapRepository {
 
 			if (!hash_equals($plan->id, $confirm)) {
 				throw new \RuntimeException('The mapping plan changed or the hash is incorrect. Preview again.');
+			}
+
+			// A retried read may have ended the transaction. Never persist a
+			// repair before checking both the transaction and the reviewed plan.
+			foreach (array_keys($staleHosts) as $hostId) {
+				if (!$this->releaseRenamedDevice($hostId, $clusterId)) {
+					throw new DatabaseError('Cannot release a stale device confirmation.');
+				}
 			}
 
 			foreach ($plan->mappings as $row) {
@@ -295,16 +344,17 @@ final class NodeMapRepository {
 
 				// Disable automatic retries: Cacti can retry a deadlocked
 				// statement outside the transaction that validated the plan.
-				$values = [$row['host_id'], 'confirmed', $row['tier'], 'cli', $this->clock->now()];
+				$values = [$row['host_id'], 'confirmed', $row['tier'], 'cli', $this->clock->now(), $row['tier'], $row['host_id']];
 				$key    = [$clusterId, $row['node_name']];
 
 				if (isset($saved[$row['node_name']])) {
-					$sql = "UPDATE plugin_hpcsched_node_map SET host_id = ?, match_state = ?, match_tier = ?, source = ?, updated_at = ?
+					$sql = "UPDATE plugin_hpcsched_node_map SET host_id = ?, match_state = ?, match_tier = ?, source = ?, updated_at = ?,"
+						. " device_identity = " . self::REVIEWED_IDENTITY . "
 						WHERE cluster_id = ? AND node_name = ? AND source = 'auto' AND match_state <> 'confirmed'";
 					$params = array_merge($values, $key);
 				} else {
-					$sql = 'INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?)';
+					$sql = 'INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source, updated_at, device_identity)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ' . self::REVIEWED_IDENTITY . ')';
 					$params = array_merge($key, $values);
 				}
 
@@ -348,14 +398,45 @@ final class NodeMapRepository {
 	 * @return bool
 	 */
 	public function saveMapping(int $clusterId, NodeMatch $match, string $source = 'auto'): bool {
-		return db_execute_prepared(
-			'INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), match_state = VALUES(match_state), match_tier = VALUES(match_tier), source = VALUES(source), updated_at = VALUES(updated_at)',
-			[$clusterId, $match->nodeName, $match->hostId ?? 0, $match->state->value, $match->tier ?? 0, $source, $this->clock->now()],
-			true,
-			$this->connection,
-		) !== false;
+		$host = $match->hostId ?? 0;
+		$tier = $match->tier ?? 0;
+		$params = [$clusterId, $match->nodeName, $host, $match->state->value, $tier, $source, $this->clock->now()];
+		$identity = "''";
+
+		if ($match->state === NodeMatchState::Confirmed) {
+			$identity = self::REVIEWED_IDENTITY;
+			$params[] = $tier;
+			$params[] = $host;
+		}
+
+		$sql = "INSERT INTO plugin_hpcsched_node_map
+			(cluster_id, node_name, host_id, match_state, match_tier, source, updated_at, device_identity)
+			VALUES (?, ?, ?, ?, ?, ?, ?, $identity)
+			ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), match_state = VALUES(match_state),
+				match_tier = VALUES(match_tier), source = VALUES(source), updated_at = VALUES(updated_at),
+				device_identity = VALUES(device_identity)";
+
+		return db_execute_prepared($sql, $params, true, $this->connection) !== false;
+	}
+
+	/**
+	 * Compare the current device with the confirmation, not a pre-save
+	 * snapshot. A newer confirmation can already match the new name.
+	 * Keep the row so an absent node's expired link can still be retired.
+	 */
+	public function releaseRenamedDevice(int $hostId, ?int $clusterId = null): bool {
+		$sql = "UPDATE plugin_hpcsched_node_map AS m INNER JOIN host AS h ON h.id = m.host_id
+			SET m.host_id = 0, m.match_tier = 0, m.match_state = 'unmatched', m.source = 'auto',
+				m.device_identity = '', m.updated_at = ?
+			WHERE m.host_id = ? AND m.match_state = 'confirmed' AND m.device_identity <> " . self::DEVICE_IDENTITY_SQL;
+		$params = [$this->clock->now(), $hostId];
+
+		if ($clusterId !== null) {
+			$sql .= ' AND m.cluster_id = ?';
+			$params[] = $clusterId;
+		}
+
+		return db_execute_prepared($sql, $params, $clusterId === null, $this->connection) !== false;
 	}
 
 	/**
