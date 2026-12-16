@@ -216,13 +216,15 @@ trigger an alert unless an active MAINT reservation covers that node.
 php plugins/hpcsched/cli/hpcsched.php sync-maint --cluster=1 --states=drain --dry-run --format=json
 ```
 
-Use exactly one of these values per run. Omitting `--states` keeps the
-existing `drain,down` policy. Active MAINT reservations take precedence
+With an explicit policy, a FAIL flag alone never counts as DRAIN.
+Existing jobs that omit `--states` keep the previous behavior. They cover
+DOWN and also treat nodes displayed as drained or draining as eligible,
+even when only FAIL is set. Active MAINT reservations take precedence
 under every policy, including `none`.
 
 | Option | Eligible node states |
 | --- | --- |
-| `--states=drain` | Drained or draining, excluding any node flagged DOWN |
+| `--states=drain` | DRAIN flag present, excluding any node flagged DOWN |
 | `--states=down` | DOWN, including DOWN+DRAIN |
 | `--states=drain,down` | Both groups |
 | `--states=none` | Reservations only |

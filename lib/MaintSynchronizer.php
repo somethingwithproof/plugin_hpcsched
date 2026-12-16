@@ -44,7 +44,7 @@ final class MaintSynchronizer {
 	 * @param Clock $clock
 	 * @param int $drainHorizon
 	 * @param int $pollerInterval
-	 * @param string $states Node state policy for this invocation. Reservations are independent.
+	 * @param string|null $states Null preserves the legacy policy when --states is omitted.
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -54,9 +54,9 @@ final class MaintSynchronizer {
 		private readonly Clock $clock,
 		private readonly int $drainHorizon = self::DEFAULT_DRAIN_HORIZON,
 		private readonly int $pollerInterval = 0,
-		private readonly string $states = self::DEFAULT_STATES,
+		private readonly ?string $states = null,
 	) {
-		if (!in_array($states, ['drain', 'down', self::DEFAULT_STATES, 'none'], true)) {
+		if ($states !== null && !in_array($states, ['drain', 'down', self::DEFAULT_STATES, 'none'], true)) {
 			throw new \InvalidArgumentException('--states must be one of "drain", "down", "drain,down", "none"');
 		}
 
@@ -177,9 +177,10 @@ final class MaintSynchronizer {
 			if ($needsRenewal) {
 				$warnings[] = sprintf(
 					'Cluster %s has a reservation longer than %d seconds. '
-					. 'Repeat sync-maint --apply --cluster=%d --states=%s before expiry. '
+					. 'Repeat sync-maint --apply --cluster=%d%s before expiry. '
 					. 'Collection alone does not renew maintenance.',
-					$cluster->name, $this->drainHorizon, $cluster->id, $this->states,
+					$cluster->name, $this->drainHorizon, $cluster->id,
+					$this->states === null ? '' : ' --states=' . $this->states,
 				);
 			}
 
@@ -371,9 +372,11 @@ final class MaintSynchronizer {
 		$flags = NodeState::normalize(explode('+', $node['raw_state']));
 		$state = NodeState::tryFrom($node['state']);
 
+		$policy = $this->states ?? self::DEFAULT_STATES;
+
 		if ($state === NodeState::Down || in_array('DOWN', $flags, true)) {
 			// DOWN+DRAIN must never fall through to a drain-only policy.
-			if ($this->states !== 'down' && $this->states !== self::DEFAULT_STATES) {
+			if ($policy !== 'down' && $policy !== self::DEFAULT_STATES) {
 				return null;
 			}
 
@@ -385,8 +388,12 @@ final class MaintSynchronizer {
 			];
 		}
 
-		if (($this->states === 'drain' || $this->states === self::DEFAULT_STATES)
-			&& ($state === NodeState::Drained || $state === NodeState::Draining || in_array('DRAIN', $flags, true))) {
+		// The display state also groups FAIL with drained nodes. Only
+		// jobs without --states use that classification for maintenance.
+		$legacyDrain = $this->states === null && ($state === NodeState::Drained || $state === NodeState::Draining);
+
+		if (($policy === 'drain' || $policy === self::DEFAULT_STATES)
+			&& ($legacyDrain || in_array('DRAIN', $flags, true))) {
 			return [
 				'kind'  => 'drain',
 				'ref'   => 'slurm:drain',

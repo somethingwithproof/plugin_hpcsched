@@ -729,10 +729,10 @@ function hpcsched_config_service(): \Somethingwithproof\Hpcsched\ConfigService {
 /**
  * Maint synchronizer.
  *
- * @param string $states Node states eligible for maintenance.
+ * @param string|null $states Explicit selection, or null for jobs that omit --states.
  * @return \Somethingwithproof\Hpcsched\MaintSynchronizer
  */
-function hpcsched_maint_synchronizer(string $states = \Somethingwithproof\Hpcsched\MaintSynchronizer::DEFAULT_STATES): \Somethingwithproof\Hpcsched\MaintSynchronizer {
+function hpcsched_maint_synchronizer(?string $states = null): \Somethingwithproof\Hpcsched\MaintSynchronizer {
 	$clock = new \Somethingwithproof\Hpcsched\SystemClock();
 
 	return new \Somethingwithproof\Hpcsched\MaintSynchronizer(
