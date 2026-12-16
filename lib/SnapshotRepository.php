@@ -82,18 +82,9 @@ final class SnapshotRepository {
 
 			if ($outcome->state === SectionState::Completed && !$outcome->unchanged) {
 				$ok = $this->replace($clusterId, $section, $snapshot, $stamps) && $this->inTransaction();
-
-				// The node counts are the nodes section's, so they are
-				// replaced with it and never outlive it.
-				if ($ok && $section === Section::Nodes) {
-					$ok = $this->write($clusterId, 'plugin_hpcsched_node_count', ['partition_name', 'name', 'value'], array_map(
-						static fn (array $r): array => [$r['partition'], $r['name'], $r['value']],
-						NodeTally::rows($snapshot->nodes ?? [])
-					), $stamps);
-				}
 			}
 
-			$ok = $ok && $this->section($clusterId, $section, $outcome, $now, $stamps) && $this->inTransaction();
+			$ok = $ok && $this->section($clusterId, $section, $snapshot, $now, $stamps) && $this->inTransaction();
 		}
 
 		if ($ok && db_commit_transaction($this->connection)) {
@@ -120,7 +111,9 @@ final class SnapshotRepository {
 	/**
 	 * @param array{int, int, int} $stamps observed, ingested, interval
 	 */
-	private function section(int $clusterId, Section $section, SectionOutcome $outcome, int $now, array $stamps): bool {
+	private function section(int $clusterId, Section $section, Snapshot $snapshot, int $now, array $stamps): bool {
+		$outcome = $snapshot->outcome($section);
+
 		// Nothing changed since the last read: the rows stay, and so do their
 		// ingestion time and count, but the data is current as of this run.
 		if ($outcome->unchanged) {
@@ -147,6 +140,10 @@ final class SnapshotRepository {
 				}
 			}
 
+			if ($section === Section::Nodes && !$this->writeNodeCounts($clusterId, $snapshot->nodes ?? [], $records, $stamps)) {
+				return false;
+			}
+
 			return db_execute_prepared('INSERT INTO plugin_hpcsched_section (cluster_id, section, state, error_class, attempted_at, records, observed_at, ingested_at, collect_interval)
 				VALUES (?, ?, ?, \'\', ?, ?, ?, ?, ?)
 				ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = \'\', attempted_at = VALUES(attempted_at), records = VALUES(records),
@@ -156,6 +153,44 @@ final class SnapshotRepository {
 		// The rows and their times stay as the last completed read left them.
 		return db_execute_prepared('INSERT INTO plugin_hpcsched_section (cluster_id, section, state, error_class, attempted_at) VALUES (?, ?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = VALUES(error_class), attempted_at = VALUES(attempted_at)', [$clusterId, $section->value, $outcome->state->value, $outcome->error->value ?? '', $now], false, $this->connection) !== false;
+	}
+
+	/**
+	 * @param list<NodeRecord> $nodes
+	 * @param array{int, int, int} $stamps
+	 */
+	private function writeNodeCounts(int $clusterId, array $nodes, int $records, array $stamps): bool {
+		if (count($nodes) !== $records) {
+			if ($records === 0 || $records > count($nodes)) {
+				return false;
+			}
+
+			// Exact duplicates keep the last record. If the database collapsed
+			// other spellings, use its retained names but keep the original
+			// partition lists, which may exceed the stored column's length.
+			$byName = array_column($nodes, null, 'name');
+
+			if (count($byName) !== $records) {
+				$rows = db_fetch_assoc_prepared('SELECT name FROM plugin_hpcsched_node WHERE cluster_id = ?', [$clusterId], false, $this->connection);
+
+				if (!is_array($rows) || !$this->inTransaction() || count($rows) !== $records) {
+					return false;
+				}
+
+				$byName = array_intersect_key($byName, array_fill_keys(array_column($rows, 'name'), true));
+
+				if (count($byName) !== $records) {
+					return false;
+				}
+			}
+
+			$nodes = array_values($byName);
+		}
+
+		return $this->write($clusterId, 'plugin_hpcsched_node_count', ['partition_name', 'name', 'value'], array_map(
+			static fn (array $r): array => [$r['partition'], $r['name'], $r['value']],
+			NodeTally::rows($nodes)
+		), $stamps);
 	}
 
 	/**
