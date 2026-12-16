@@ -67,6 +67,20 @@ it('installs fresh with tracked tables, hooks, and three realms, leaving the plu
 		->and($state['admin'])->toBe(2);
 });
 
+it('clears only the node mappings for devices removed through Cacti (REQ-MAP-004)', function () {
+	lifecycle('install');
+	lifecycle('enable');
+	lifecycle('seed');
+
+	$result = lifecycle('remove_node_devices')['result'];
+	$before = $result['before'];
+
+	expect(array_keys($before))->toBe(['n01', 'n02', 'n03', 'n04'])
+		->and($result['single'])->toBe(array_diff_key($before, ['n01' => true]))
+		->and($result['bulk'])->toBe(['n04' => $before['n04']])
+		->and($result['remaining'])->toBe([$before['n04']['host_id']]);
+});
+
 it('releases only CLI confirmations when the saved controller changes', function () {
 	lifecycle('install');
 	lifecycle('seed');

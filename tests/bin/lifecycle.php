@@ -161,6 +161,51 @@ switch ($action) {
 		db_execute("INSERT INTO plugin_hpcsched_cluster (name, poller_id, admin_state, transport, collect_interval) VALUES ('seed', 1, 'enabled', 'commands', 60)");
 
 		break;
+	case 'remove_node_devices':
+		require_once($config['base_path'] . '/lib/api_data_source.php');
+		require_once($config['base_path'] . '/lib/api_graph.php');
+		require_once($config['base_path'] . '/lib/api_device.php');
+		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
+		hpcsched_boot();
+		$maps = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
+		$id   = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'seed'");
+		if ($id <= 0) {
+			throw new RuntimeException('Missing fixture cluster');
+		}
+
+		$hosts = array();
+		try {
+			foreach (array('n01', 'n02', 'n03', 'n04') as $name) {
+				if (!db_execute_prepared('INSERT INTO host (hostname, description, poller_id) VALUES (?, ?, 1)', array($name, $name))) {
+					throw new RuntimeException('Could not create fixture device');
+				}
+
+				$host = (int) db_fetch_insert_id();
+				if ($host <= 0) {
+					throw new RuntimeException('Missing fixture device ID');
+				}
+				$hosts[$name] = $host;
+				$match = new \Somethingwithproof\Hpcsched\NodeMatch($name, \Somethingwithproof\Hpcsched\NodeMatchState::Confirmed, $host, 1);
+				if (!$maps->saveMapping($id, $match, 'cli')) {
+					throw new RuntimeException('Could not save fixture mapping');
+				}
+			}
+
+			$result = array('before' => $maps->mappings($id));
+			api_device_remove($hosts['n01']);
+			$result['single'] = $maps->mappings($id);
+			api_device_remove_multi(array($hosts['n02'], $hosts['n03']));
+			$result['bulk'] = $maps->mappings($id);
+			$result['remaining'] = array_map('intval', array_column(db_fetch_assoc_prepared(
+				'SELECT id FROM host WHERE id IN (?, ?, ?, ?)', array_values($hosts)), 'id'));
+		} finally {
+			$maps->unmapHosts(array_values($hosts));
+			foreach ($hosts as $host) {
+				db_execute_prepared('DELETE FROM host WHERE id = ?', array($host));
+			}
+		}
+
+		break;
 	case 'retarget_cluster':
 		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
 		hpcsched_boot();
