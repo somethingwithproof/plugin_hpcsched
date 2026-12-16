@@ -961,6 +961,52 @@ it('leaves an outer transaction alone', function () {
 	}
 });
 
+it('does not schedule floating reservations or lookalike maintenance flags', function (string $flags) {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_reservation'][0]['flags'] = $flags;
+
+	$result = $sync->apply();
+	expect($result['errors'])->toBe([])
+		->and($result['applied'])->toBe(1)
+		->and(array_column($result['plan']->actions, 'reasonKind', 'nodeName'))->toBe(['n01' => 'drain']);
+})->with(['MAINT,TIME_FLOAT', 'TIME_FLOAT,MAINT', 'maintenance, time_float', 'TIME_FLOAT', 'NO_MAINT', 'NOTMAINT', 'MAINTENANCE_PENDING']);
+
+it('keeps a fixed recurring window when a floating window overlaps or has an unusable hostlist', function (string $flags) {
+	$now  = 1800000000;
+	$sync = hpcsched_maint_fixture(new FixedClock($now));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_section'] = hpcsched_maint_sections($now, 2, 3);
+	$rows['FROM plugin_hpcsched_reservation'][0]['flags'] = $flags;
+
+	foreach (['n02', 'n[1-10001]'] as $list) {
+		$rows['FROM plugin_hpcsched_reservation'][] = [
+			'name' => 'floating-' . $list, 'flags' => 'TIME_FLOAT,MAINT', 'node_list' => $list,
+			'start_time' => $now - 60, 'end_time' => $now + 600,
+		];
+	}
+
+	$plan = $sync->plan();
+	expect($plan->actions)->toHaveCount(2)
+		->and($plan->actions[1]->sourceRef)->toBe('upgrade')
+		->and($plan->actions[1]->endTime)->toBe($now + 300);
+})->with(['DAILY,MAINT', 'MAINTENANCE,WEEKLY', 'MAINT,NO_TIME_FLOAT']);
+
+it('removes an owned fixed window when its reservation becomes floating', function () {
+	$now  = 1800000000;
+	$sync = hpcsched_maint_fixture(new FixedClock($now));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_reservation'][0]['flags'] = 'MAINT,TIME_FLOAT';
+	$rows['FROM plugin_hpcsched_maint_link'][] = [
+		'node_name' => 'n02', 'host_id' => 12, 'schedule_id' => 502, 'reason_kind' => 'reservation',
+		'source_ref' => 'upgrade', 'start_time' => $now - 60, 'end_time' => $now + 300,
+	];
+
+	$result = $sync->apply();
+	expect($result['errors'])->toBe([])
+		->and($result['applied'])->toBe(2)
+		->and(array_column($result['plan']->actions, 'operation', 'nodeName'))->toBe(['n01' => 'update', 'n02' => 'remove']);
+});
+
 it('rolls back MaintRepository create and remove operations atomically on partial failure', function () {
 	$clock  = new FixedClock(1800000000);
 	$repo   = new MaintRepository(false, $clock);

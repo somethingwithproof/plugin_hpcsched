@@ -61,8 +61,12 @@ final class HealthPage {
 	public function render(): void {
 		$now      = $this->clock->now();
 		$runs     = $this->runs->all();
-		$sections = $this->view->sections();
 		$clusters = $this->access->clusters($this->clusters->all());
+		$ids      = array_map(static fn (Cluster $cluster): int => $cluster->id, $clusters);
+
+		[$sections, $reservations] = $this->view->consistent(fn (): array => [
+			$this->view->sections(), $this->view->reservationCounts($ids),
+		]);
 
 		html_start_box(__('Clusters', 'hpcsched'), '100%', '', '3', 'center', '');
 		print Format::header([__('Cluster', 'hpcsched'), __('State', 'hpcsched'), __('Freshness', 'hpcsched'), __('Last Run', 'hpcsched'), __('Outcome', 'hpcsched'), __('Duration', 'hpcsched'), __('Calls', 'hpcsched'), __('Slurm', 'hpcsched'), __('Transport', 'hpcsched'), __('Parser', 'hpcsched'), __('Last Success', 'hpcsched')]);
@@ -101,6 +105,15 @@ final class HealthPage {
 
 			foreach (HealthWarnings::for($cluster, $run, $values->freshness, $this->settings, $this->pollerInterval, $now) as $warning) {
 				$warnings[] = [$cluster->name, $warning];
+			}
+
+			$count  = $reservations[$cluster->id] ?? null;
+			$record = $sections[$cluster->id][Section::Reservations->value] ?? null;
+
+			if ($cluster->enabled() && $cluster->reservations && $count !== null && $count['floating'] > 0
+				&& $record !== null && $record->records === $count['records'] && $record->observedAt > $cluster->updatedAt
+				&& ClusterValues::usable($cluster, $sections[$cluster->id], Section::Reservations, $this->evaluator, $this->pollerInterval)) {
+				$warnings[] = [$cluster->name, Section::Reservations->label() . ' (TIME_FLOAT) × ' . Format::count($count['floating'])];
 			}
 		}
 
