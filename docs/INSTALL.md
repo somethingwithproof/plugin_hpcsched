@@ -301,11 +301,31 @@ deletes the history on uninstall.
 
 ## Upgrade
 
-Back up the Cacti database and the previous plugin directory together.
-Record local token paths separately because configuration exports redact
-them. Disable the plugin, let active readers finish, deploy the same
-verified revision to each host and reopen **Plugins** as an administrator.
-Enable the plugin and repeat the health, template and snapshot checks.
-Schema 3 adds node mappings and Maint schedule links. Schema 4 adds the
+1. Pause scheduled `sync-maint` jobs before replacing any files. Existing
+   windows can expire during the pause, so alerts may resume.
+2. Back up the Cacti database and the previous plugin directory together.
+   Record local token paths separately because configuration exports redact
+   them. Disable the plugin and let active readers finish.
+3. Deploy the same verified revision to each host. Reopen **Plugins** as an
+   administrator, enable the plugin and repeat the health, template and
+   snapshot checks.
+4. On the primary database, [preview mappings](#confirm-node-mappings-before-enabling-maintenance)
+   for each cluster. Check confirmed pairs against your inventory, including
+   devices renamed before this upgrade. Keep sync paused for any cluster
+   with an incorrect pair. Never schedule the confirmation command.
+5. [Preview maintenance](#preview-and-renew-maintenance) with the same state
+   options as the scheduled job. Check target IDs, expiry times and proposed
+   removals before resuming. Existing jobs can omit `--states`. For new
+   jobs we recommend `--states=drain`.
+
+### Stored data and rollback
+
+Schema 5 adds `device_identity` to `plugin_hpcsched_node_map`. It stores
+a digest of the current hostname for confirmed devices and includes the
+description when the match depends on it. The upgrade cannot detect
+earlier renames. A retry keeps the first digest. See
+[how to review a renamed device](#review-a-renamed-node-or-a-different-controller).
+
+Schema 3 added node mappings and Maint schedule links. Schema 4 added the
 maintenance audit table without replaying earlier changes. To roll back
 a schema change, restore the matching database and plugin backup together.

@@ -1,4 +1,4 @@
-<!-- Source: README.md; SHA256: 1856c010c4adf9d9786cc7c8605b7ac9cac6ef1469f64fa25079278868e016a0 -->
+<!-- Source: README.md; SHA256: 2fe3e8a77f158a0e1f0dadfba22a753c24241d47acdd9851a7711f321d6eecb7 -->
 
 <!-- translations:start -->
 [English](../../../README.md) | [简体中文](../zh-CN/README.md) | [हिन्दी](../hi-IN/README.md) | [Español (España)](../es-ES/README.md) | [Español (Latinoamérica)](../es-419/README.md) | [العربية (السعودية)](../ar-SA/README.md) | [Afrikaans](../af-ZA/README.md) | [አማርኛ](../am-ET/README.md) | [العربية (مصر)](../ar-EG/README.md) | [العربية (المغرب)](../ar-MA/README.md) | [Български](../bg-BG/README.md) | [বাংলা](../bn-BD/README.md) | [Bosanski](../bs-BA/README.md) | [Deutsch](../de-DE/README.md) | [Ελληνικά](../el-GR/README.md) | [فارسی](../fa-IR/README.md) | [Filipino](../fil-PH/README.md) | [Français](../fr-FR/README.md) | [Français (Maroc)](../fr-MA/README.md) | [Français (Sénégal)](../fr-SN/README.md) | [Hausa](../ha-NG/README.md) | [עברית](../he-IL/README.md) | [Hrvatski](../hr-HR/README.md) | [Bahasa Indonesia](../id-ID/README.md) | [Igbo](../ig-NG/README.md) | [Italiano](../it-IT/README.md) | [日本語](../ja-JP/README.md) | [ქართული](../ka-GE/README.md) | [한국어](README.md) | [Latviešu](../lv-LV/README.md) | [Malagasy](../mg-MG/README.md) | [मराठी](../mr-IN/README.md) | [Bahasa Melayu](../ms-MY/README.md) | [Nederlands](../nl-NL/README.md) | [Polski](../pl-PL/README.md) | [Português (Brasil)](../pt-BR/README.md) | [Português (Portugal)](../pt-PT/README.md) | [Русский](../ru-RU/README.md) | [Kinyarwanda](../rw-RW/README.md) | [Soomaali](../so-SO/README.md) | [Српски](../sr-RS/README.md) | [Svenska](../sv-SE/README.md) | [Kiswahili](../sw-KE/README.md) | [தமிழ்](../ta-IN/README.md) | [తెలుగు](../te-IN/README.md) | [ไทย](../th-TH/README.md) | [Türkçe](../tr-TR/README.md) | [Українська](../uk-UA/README.md) | [اردو](../ur-PK/README.md) | [Tiếng Việt](../vi-VN/README.md) | [isiXhosa](../xh-ZA/README.md) | [Yorùbá](../yo-NG/README.md) | [繁體中文](../zh-TW/README.md) | [isiZulu](../zu-ZA/README.md)
@@ -10,11 +10,13 @@ Cacti가 이미 모니터링하는 디바이스 옆에 HPC 배치 스케줄러�
 
 > **상태: 개발 중이며 아직 릴리스되지 않았습니다.** 이 브랜치는 플러그인 기반 구조, 클러스터 및 파티션 그래프, 대기 사유 패밀리, Slurm 컴퓨트 노드와 Cacti 디바이스 간 매칭, 옵트인 Cacti Maint 창 동기화, 어카운트별 공정 공유(fair-share) 요약, 원격 데이터 수집기 실행 및 복제, CasC(Configuration-as-Code) 및 운영 CLI, 그리고 Cacti 에코시스템 훅(CasC, Doctor, MCP / Abilities API v2)을 구현합니다. 테스트 스위트는 합성(synthetic) Slurm 명령과 `slurmrestd` 응답을 다루며, CI는 컨테이너 내의 실제 6노드 Slurm 클러스터를 대상으로 동작을 검증합니다. Cacti 기본 폴러에서 테스트 데이터를 재생하여 대기 작업의 Thold 경보, 복구, 리더 중지 후 데이터 경과 시간 경보 및 Maint의 알림 억제를 확인합니다. 리더는 아직 운영 클러스터에서 실행하지 않았습니다. 원격 폴러에서의 알림 억제도 검증하지 않았습니다.
 
+> [업그레이드](../../INSTALL.md#upgrade) 전에 `sync-maint`를 일시 중지하세요. 다시 시작하기 전에 확정된 노드와 장치 간 매핑을 장비 목록과 대조하세요. 새 작업에는 `--states=drain`을 권장합니다. 기존 작업에서는 계속 `--states`를 생략할 수 있습니다.
+
 이 프로젝트는 독립적인 프로젝트이며 Cacti 프로젝트와 제휴 관계가 없습니다.
 
 ## 구현된 기능
 
-- **수명 주기 및 스키마(v4 · [`plugin_hpcsched_maint_audit`](../../INSTALL.md#verify-maintenance-history))**: 설치, 멱등적 업그레이드, 제거(기본적으로 플러그인 테이블 유지)를 지원하며, 진입점은 PHP 8.0에서도 파싱 가능하게 유지하면서 PHP 8.2 이상을 최소 요구 사항으로 합니다. 스키마 v3는 클러스터, 실행(run), 섹션, 작업 수, 노드 수, 노드, 파티션, 예약 및 공유 테이블과 함께 `plugin_hpcsched_node_map` 및 `plugin_hpcsched_maint_link`를 추가합니다.
+- **수명 주기 및 스키마(v5 · [`device_identity`](../../INSTALL.md#stored-data-and-rollback) · [`plugin_hpcsched_maint_audit`](../../INSTALL.md#verify-maintenance-history))**: 설치, 멱등적 업그레이드, 제거(기본적으로 플러그인 테이블 유지)를 지원하며, 진입점은 PHP 8.0에서도 파싱 가능하게 유지하면서 PHP 8.2 이상을 최소 요구 사항으로 합니다. 스키마 v3는 클러스터, 실행(run), 섹션, 작업 수, 노드 수, 노드, 파티션, 예약 및 공유 테이블과 함께 `plugin_hpcsched_node_map` 및 `plugin_hpcsched_maint_link`를 추가합니다.
 - **메인 및 원격 폴러에서의 읽기 전용 Slurm 수집**: `poller_bottom`은 각 폴러(`poller_id`)에 할당된 활성 클러스터를 위해 백그라운드에서 `poller_hpcsched.php --cluster=N`을 시작합니다. 각 실행은 `--json`을 사용하는 클라이언트 명령(`squeue`, `scontrol`, `sshare`) 또는 HTTPS를 통한 `slurmrestd`(루프백 HTTP는 상태 경고와 함께 허용)를 통해 클러스터당 하나의 캐시된 스냅샷을 수집합니다. `INFO`는 `remote_collect:1, remote_poller:1`을 선언하며, `replicate_out`은 비밀이 아닌 `plugin_hpcsched_cluster` 정의를 원격 수집기(`poller_id >= 2`)로 복제합니다. 토큰 파일 내용은 절대 읽거나 복제하지 않습니다.
 - **Cacti 템플릿 및 클러스터 그래프**: 디바이스, 데이터 및 그래프 템플릿(`templates/hpcsched-templates.xml`)과 파티션 스크립트 서버 데이터 쿼리(`scripts/ss_hpcsched_cluster.php`, `scripts/ss_hpcsched_partitions.php`)를 제공합니다. 관리자 확인 시 클러스터당 하나의 Cacti 디바이스를 생성하거나 매핑하며, 상태별 작업, 사유 패밀리별 대기 작업, 상태별 노드, CPU, 사용률(클러스터 및 파티션별), 스냅샷 경과 시간(age) 그래프를 제공합니다.
 - **Slurm 노드-디바이스 매칭 및 Cacti Maint 동기화**: 4단계 선형 시간 매처(`NodeMatcher`)가 Slurm 컴퓨트 노드를 기존 Cacti `host` 레코드(정확한 호스트 이름, 정확한 주소, 정확한 설명/별칭 또는 비-IP 이름의 첫 번째 DNS 레이블)에 매핑하며, 추측하지 않고 다중 매칭이나 중복 디바이스 점유를 `ambiguous`로 표시합니다. `HostList::expand()`는 Slurm 예약 호스트 목록을 최대 10,000개 노드까지 확장합니다. `MaintSynchronizer`는 관리자가 생성한 Maint 일정을 수정하지 않고, `DRAIN`, `DRAINING`, `DOWN` 상태이거나 활성 `MAINT`/`MAINTENANCE` 예약에 포함된 매핑된 노드에 대해 `plugin_hpcsched_maint_link`에서 추적되는 플러그인 소유의 일회성 Cacti Maint 일정을 생성, 갱신 및 제거합니다.
@@ -97,7 +99,8 @@ php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php validate --file=PATH [--for
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php plan --file=PATH [--format=yaml|xml]
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php apply --file=PATH --confirm=PLAN_HASH [--format=yaml|xml]
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php health [--format=text|json]
-php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]
+php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]
+php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--states=drain|down|drain,down|none] [--format=text|json]
 ```
 
 - `export`는 새 파일을 모드 `0600`으로 작성(또는 stdout으로 출력)하고 설정된 `token_file` 경로를 `[REDACTED]`로 대체합니다. `plan`과 `apply`는 인라인 `jwt`, `secret` 및 `password` 필드를 거부하며, `[REDACTED]`가 제공되면 기존 로컬 `token_file` 경로를 보존합니다. `apply`에는 `plan`이 출력한 정확한 `--confirm=PLAN_HASH`가 필요합니다.
