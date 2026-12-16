@@ -75,6 +75,46 @@ poller with access to the scheduler and the configured transport. Choose
 an interval at least as long as the poller cycle. Leave optional
 reservations and shares off for the first check.
 
+### Set the token path on a remote REST collector
+
+Skip this step for the main poller or client commands. Replication
+creates the remote cluster with an empty token path and preserves local
+paths on subsequent updates. Wait for replication and confirm the cluster
+and its poller ID in the remote health report.
+
+On the remote collector, check that the CLI uses its local Cacti database
+and that **Token File Directories** includes the local token directory.
+From the Cacti root, export to a private directory outside the web root.
+
+```sh
+config_dir=$(mktemp -d)
+file="$config_dir/collector.yaml"
+php plugins/hpcsched/cli/hpcsched.php export --file="$file"
+```
+
+In that cluster's YAML entry, add `token_file: /etc/cacti/hpcsched/pilot.jwt`
+at the same indentation as `rest_url`. Use this collector's absolute path.
+If the field already contains `[REDACTED]`, replace it only to change
+the local path. Keep token contents out of the export.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php validate --file="$file"
+php plugins/hpcsched/cli/hpcsched.php plan --file="$file"
+```
+
+Proceed only if validation passes and the plan updates the expected
+cluster alone. Replace `PLAN_HASH` with the value printed by that plan.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php apply --file="$file" --confirm=PLAN_HASH
+```
+
+Run the local health command again. Confirm that `has_token_file` is
+`true` for this cluster. This checks only that a path is set. Remove the
+temporary export and its directory after verification.
+
+### Verify collection
+
 Wait for collection or run the reader on that poller as the poller user.
 Replace `1` with the cluster's `id` from the health report.
 
