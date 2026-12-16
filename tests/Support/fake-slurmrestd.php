@@ -46,6 +46,17 @@ if ($server === false) {
 	exit(1);
 }
 
+// Port zero lets the kernel reserve a free port. Report it only after binding.
+if ($port === 0) {
+	$address = stream_socket_get_name($server, false);
+
+	if ($address === false) {
+		exit(1);
+	}
+
+	fwrite(STDOUT, substr($address, strrpos($address, ':') + 1) . "\n");
+}
+
 $routes = [];
 
 foreach (['v0.0.43', 'v0.0.44', 'v0.0.45'] as $parser) {
