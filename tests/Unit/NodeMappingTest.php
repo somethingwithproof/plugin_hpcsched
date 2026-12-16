@@ -68,8 +68,25 @@ it('only confirms the reviewed unique matches and keeps absent and confirmed map
 
 	$this->repo->mapNodes(1, 60, $plan->id);
 	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
-	expect(array_column($writes, 'params'))->toBe([[1, '10', 11, 'confirmed', 1, 'cli', 100000]])
+	expect(array_column($writes, 'params'))->toBe([[1, '10', 11, 'confirmed', 1, 'cli', 100000, 1, 11]])
 		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toContain('COMMIT');
+});
+
+it('previews a stale device without writing and repairs the mapping only on confirmation', function () {
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][1]['stale_identity'] = 1;
+	$plan = $this->repo->mapNodes(1, 60);
+
+	expect(array_column($plan->mappings, 'state', 'node_name')['idle'])->toBe('proposed')
+		->and(implode(' ', array_column($GLOBALS['__hpcsched_db_exec'], 'sql')))->not->toContain('UPDATE');
+
+	$this->repo->mapNodes(1, 60, $plan->id);
+	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
+
+	expect(array_column($writes, 'params'))->toBe([
+		[100000, 12, 1],
+		[1, '10', 11, 'confirmed', 1, 'cli', 100000, 1, 11],
+		[12, 'confirmed', 1, 'cli', 100000, 1, 12, 1, 'idle'],
+	]);
 });
 
 it('refuses a confirmation after a reviewed mapping input changes', function (string $change) {
@@ -134,7 +151,7 @@ it('confirms only a matching automatic proposal without replacing protected rows
 	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
 
 	expect($plan->mappings[0]['state'])->toBe($state)
-		->and(array_column($writes, 'params'))->toBe($state === 'proposed' ? [[11, 'confirmed', 1, 'cli', 100000, 1, '10']] : []);
+		->and(array_column($writes, 'params'))->toBe($state === 'proposed' ? [[11, 'confirmed', 1, 'cli', 100000, 1, 11, 1, '10']] : []);
 })->with([['auto', 11, 'proposed'], ['auto', 99, 'conflict'], ['manual', 11, 'conflict']]);
 
 it('never offers synthetic cluster graph devices as matching compute nodes', function () {
@@ -147,14 +164,15 @@ it('never offers synthetic cluster graph devices as matching compute nodes', fun
 		->and($plan->mappings[0]['host_id'])->toBeNull();
 });
 
-it('does not write if the database rolled back the reads before confirmation', function () {
+it('does not write if the database rolled back the reads before confirmation', function (int $stale) {
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][1]['stale_identity'] = $stale;
 	$plan = $this->repo->mapNodes(1, 60);
 	$GLOBALS['__hpcsched_db_exec'] = [];
 	$GLOBALS['__hpcsched_in_tx']   = [0, 0];
 
 	expect(fn () => $this->repo->mapNodes(1, 60, $plan->id))->toThrow(DatabaseError::class)
 		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'BEGIN']);
-});
+})->with([0, 1]);
 
 it('keeps the saved spelling and confirms unrelated pairs after a database name collision', function () {
 	$rows = &$GLOBALS['__hpcsched_db_rows'];
@@ -173,7 +191,7 @@ it('keeps the saved spelling and confirms unrelated pairs after a database name 
 
 	$this->repo->mapNodes(1, 60, $plan->id);
 	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
-	expect(array_column($writes, 'params'))->toBe([[1, '10', 11, 'confirmed', 1, 'cli', 100000]]);
+	expect(array_column($writes, 'params'))->toBe([[1, '10', 11, 'confirmed', 1, 'cli', 100000, 1, 11]]);
 });
 
 it('invalidates a reviewed pair when another cluster claims its device', function () {

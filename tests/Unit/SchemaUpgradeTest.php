@@ -38,6 +38,7 @@ it('upgrades the mapping and audit tables from schema 2 exactly once', function 
 	$GLOBALS['__hpcsched_db_rows'] = [
 		'SELECT value FROM settings WHERE name = ?' => [['value' => '2']],
 		'information_schema.TABLES'                 => [['c' => 1]],
+		'information_schema.COLUMNS'                => [['c' => 1]],
 	];
 
 	$schema = new Schema(false);
@@ -83,12 +84,48 @@ it('stops before later migrations and retries when a schema version could not be
 	}
 
 	$GLOBALS['__hpcsched_db_exec'] = [];
+	expect($schema->migrate())->toBeTrue();
+	$versions = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $write): bool => str_starts_with($write['sql'], 'REPLACE INTO settings'));
+	expect(array_column($versions, 'params'))->toBe([
+		['hpcsched_schema_version', '2'],
+		['hpcsched_schema_version', '3'],
+		['hpcsched_schema_version', '4'],
+		['hpcsched_schema_version', '5'],
+	]);
+});
+
+it('requires the device identity column before migrating existing confirmations', function () {
+	$columns = array_column(Schema::tables()['plugin_hpcsched_node_map']['columns'], null, 'name');
+	expect($columns['device_identity']['type'])->toBe('varchar(64)')
+		->and($columns['device_identity']['NULL'])->toBeFalse()
+		->and($columns['device_identity']['default'])->toBe('');
+
+	$GLOBALS['__hpcsched_db_rows'] = ['FROM settings' => [['value' => '4']]];
+	expect((new Schema(false))->migrate())->toBeFalse()
+		->and($GLOBALS['__hpcsched_db_exec'])->toHaveCount(1)
+		->and($GLOBALS['__hpcsched_db_exec'][0]['sql'])->toContain('ALTER TABLE plugin_hpcsched_node_map', 'ADD COLUMN device_identity');
+});
+
+it('retries a failed identity backfill without rebinding confirmed devices', function () {
+	$schema = new Schema(false);
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'FROM settings'              => [['value' => '4']],
+		'information_schema.COLUMNS' => [['c' => 1]],
+	];
+	$GLOBALS['__hpcsched_db_fail'] = ['UPDATE plugin_hpcsched_node_map'];
+
+	try {
+		expect($schema->migrate())->toBeFalse()
+			->and($GLOBALS['__hpcsched_db_exec'])->toHaveCount(1)
+			->and($GLOBALS['__hpcsched_db_exec'][0]['sql'])->toContain("m.match_state = 'confirmed'", "m.device_identity = ''", "h.deleted = ''");
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
+
+	$GLOBALS['__hpcsched_db_exec'] = [];
 	expect($schema->migrate())->toBeTrue()
-		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'params'))->toBe([
-			['hpcsched_schema_version', '2'],
-			['hpcsched_schema_version', '3'],
-			['hpcsched_schema_version', '4'],
-		]);
+		->and($GLOBALS['__hpcsched_db_exec'])->toHaveCount(2)
+		->and($GLOBALS['__hpcsched_db_exec'][1]['params'])->toBe(['hpcsched_schema_version', '5']);
 });
 
 it('refuses schema downgrade when stored version exceeds code version', function () {

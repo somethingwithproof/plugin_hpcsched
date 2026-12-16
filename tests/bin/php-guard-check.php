@@ -79,10 +79,8 @@ function guard_call_shims() {
 	}
 
 	$device = array('id' => 12, 'hostname' => 'node.invalid', 'description' => 'Compute');
-	foreach (array('hpcsched_api_device_save', 'hpcsched_api_device_new') as $function) {
-		if (function_exists($function)) {
-			guard_expect($function($device) === $device, $function . ' returns the device unchanged');
-		}
+	if (function_exists('hpcsched_api_device_new')) {
+		guard_expect(hpcsched_api_device_new($device) === $device, 'api_device_new returns the device unchanged');
 	}
 
 	// Core's own dispatch, as every page load does.

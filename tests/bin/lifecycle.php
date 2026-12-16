@@ -46,6 +46,13 @@ $result   = null;
 
 ob_start();
 
+// Connection-local fixtures, even if Maint is installed.
+if ($action === 'maint_audit' || $action === 'delayed_device_rename') {
+	db_execute('CREATE TEMPORARY TABLE plugin_maint_schedules (id int AUTO_INCREMENT PRIMARY KEY, enabled varchar(3),
+		name varchar(128), mtype int, stime int, etime int, minterval int) ENGINE=InnoDB');
+	db_execute('CREATE TEMPORARY TABLE plugin_maint_hosts (type int, host int, schedule int) ENGINE=InnoDB');
+}
+
 switch ($action) {
 	case 'reset':
 		api_plugin_uninstall('hpcsched');
@@ -129,10 +136,6 @@ switch ($action) {
 	case 'maint_audit':
 		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
 		hpcsched_boot();
-		// Connection-local fixtures, even if Maint is installed.
-		db_execute('CREATE TEMPORARY TABLE plugin_maint_schedules (id int AUTO_INCREMENT PRIMARY KEY, enabled varchar(3),
-			name varchar(128), mtype int, stime int, etime int, minterval int) ENGINE=InnoDB');
-		db_execute('CREATE TEMPORARY TABLE plugin_maint_hosts (type int, host int, schedule int) ENGINE=InnoDB');
 		$clock = new \Somethingwithproof\Hpcsched\FixedClock(1800000000);
 		$repo  = new \Somethingwithproof\Hpcsched\MaintRepository(false, $clock);
 		$id    = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'seed'");
@@ -161,6 +164,8 @@ switch ($action) {
 		db_execute("INSERT INTO plugin_hpcsched_cluster (name, poller_id, admin_state, transport, collect_interval) VALUES ('seed', 1, 'enabled', 'commands', 60)");
 
 		break;
+	case 'upgrade_device_mappings':
+	case 'delayed_device_rename':
 	case 'rename_node_devices':
 	case 'remove_node_devices':
 		require_once($config['base_path'] . '/lib/api_data_source.php');
@@ -168,7 +173,8 @@ switch ($action) {
 		require_once($config['base_path'] . '/lib/api_device.php');
 		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
 		hpcsched_boot();
-		$maps = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
+		$clock = new \Somethingwithproof\Hpcsched\FixedClock(1800000000);
+		$maps = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, $clock);
 		$id   = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'seed'");
 		if ($id <= 0) {
 			throw new RuntimeException('Missing fixture cluster');
@@ -177,7 +183,7 @@ switch ($action) {
 		$hosts = array();
 		try {
 			foreach (array('n01', 'n02', 'n03', 'n04') as $name) {
-				$descriptionMatch = $action === 'rename_node_devices' && $name === 'n03';
+				$descriptionMatch = $action !== 'remove_node_devices' && $name === 'n03';
 				$hostname = $descriptionMatch ? 'server.invalid' : $name;
 				if (!db_execute_prepared('INSERT INTO host (hostname, description, poller_id) VALUES (?, ?, 1)', array($hostname, $name))) {
 					throw new RuntimeException('Could not create fixture device');
@@ -196,12 +202,75 @@ switch ($action) {
 
 			$result = array('before' => $maps->mappings($id));
 
+			if ($action === 'upgrade_device_mappings') {
+				if (!db_execute('ALTER TABLE plugin_hpcsched_node_map DROP COLUMN device_identity')) {
+					throw new RuntimeException('Cannot restore the schema 4 mapping table');
+				}
+				// A description match can point to a Cacti device without a hostname.
+				db_execute_prepared('UPDATE host SET hostname = NULL WHERE id = ?', array($hosts['n03']));
+				$result['unnamed'] = (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM host WHERE id = ? AND hostname IS NULL', array($hosts['n03']));
+				db_execute("REPLACE INTO settings (name, value) VALUES ('hpcsched_schema_version', '4')");
+				$result['from'] = (int) db_fetch_cell("SELECT value FROM settings WHERE name = 'hpcsched_schema_version'");
+				$result['upgraded'] = plugin_hpcsched_upgrade();
+				$result['identities'] = (int) db_fetch_cell_prepared("SELECT COUNT(*) FROM plugin_hpcsched_node_map
+					WHERE cluster_id = ? AND match_state = 'confirmed' AND CHAR_LENGTH(device_identity) = 64", array($id));
+				$result['after'] = $maps->mappings($id);
+
+				// Simulate a lost version write, then a device edit before retry.
+				// Rebinding the row would silently confirm the replacement.
+				db_execute("REPLACE INTO settings (name, value) VALUES ('hpcsched_schema_version', '4')");
+				db_execute_prepared("UPDATE host SET hostname = 'replacement.invalid' WHERE id = ?", array($hosts['n02']));
+				$result['retry'] = plugin_hpcsched_upgrade();
+				$result['repeated'] = $maps->mappings($id);
+
+				break;
+			}
+
+			if ($action === 'delayed_device_rename') {
+				$maint = new \Somethingwithproof\Hpcsched\MaintRepository(false, $clock);
+				$sync = new \Somethingwithproof\Hpcsched\MaintSynchronizer(
+					new \Somethingwithproof\Hpcsched\ClusterRepository(false, $clock),
+					$maps, $maint, new \Somethingwithproof\Hpcsched\NodeMatcher(), $clock, pollerInterval: 60
+				);
+				$host = $hosts['n01'];
+				db_execute_prepared("INSERT INTO plugin_hpcsched_node (cluster_id, name, state, raw_state)
+					VALUES (?, 'n01', 'drained', 'IDLE+DRAIN')", array($id));
+				db_execute_prepared("INSERT INTO plugin_hpcsched_section (cluster_id, section, state, records, observed_at, ingested_at, collect_interval)
+					VALUES (?, 'nodes', 'completed', 1, 1800000000, 1800000000, 60)", array($id));
+				$create = new \Somethingwithproof\Hpcsched\MaintAction('create', $id, 'n01', $host, 'drain', 'slurm:drain', 1800000000, 1800000600);
+				$sid = $maint->createSchedule($create, "hpcsched:$id:n01 (drain)");
+				$renewal = $sync->plan($id)->actions[0] ?? null;
+				if ($sid < 1 || $renewal === null || $renewal->operation !== 'update' || $renewal->scheduleId !== $sid) {
+					throw new RuntimeException('Missing fixture renewal');
+				}
+
+				// Save the new hostname after planning. Neither the writer nor the
+				// next preview can rely on the post-save hook having run yet.
+				$device = array('id' => $host, 'hostname' => 'replacement.invalid', 'description' => 'n01');
+				api_plugin_hook_function('api_device_save', $device);
+				db_execute_prepared('UPDATE host SET hostname = ? WHERE id = ?', array($device['hostname'], $host));
+				$result['renewed'] = $maint->updateSchedule($renewal);
+				$result['expiry'] = $maint->ownedSchedule($sid, $id, 'n01')['end_time'] ?? null;
+				$result['pending'] = $maps->mappings($id);
+
+				// The description still matches. A new confirmation precedes the late hook.
+				$preview = $maps->mapNodes($id, 60);
+				$result['proposal'] = $preview->mappings[0];
+				$maps->mapNodes($id, 60, $preview->id);
+				api_plugin_hook_function('api_device_new', $device);
+				$result['after'] = $maps->mappings($id);
+				$fresh = $sync->plan($id)->actions[0] ?? null;
+				$result['replanned'] = $fresh !== null && $fresh->operation === 'update' && $maint->updateSchedule($fresh);
+
+				break;
+			}
+
 			if ($action === 'rename_node_devices') {
 				require_once($config['base_path'] . '/lib/api_automation_tools.php');
 				require_once($config['base_path'] . '/lib/api_tree.php');
 				require_once($config['base_path'] . '/lib/template.php');
 
-				// Exercise both save hooks through Cacti. A failed save must not
+				// Exercise the save hook through Cacti. A failed save must not
 				// look like a successful test of a retained confirmation.
 				$edit = static function (int $host, string $hostname, string $description): void {
 					$saved = api_device_save($host, 0, $description, $hostname, '', 0, '', '', 161, 500, '', AVAIL_NONE, 0, 23, 400, 1,
@@ -222,6 +291,9 @@ switch ($action) {
 				$result['hostname'] = $maps->mappings($id);
 				$edit($hosts['n03'], 'server.invalid', 'New description');
 				$result['description'] = $maps->mappings($id);
+				// Check stored rows too. A read can hide a stale confirmation.
+				$result['cleared'] = array_column(db_fetch_assoc_prepared("SELECT node_name FROM plugin_hpcsched_node_map
+					WHERE cluster_id = ? AND match_state = 'unmatched' AND host_id = 0 ORDER BY node_name", array($id)), 'node_name');
 				$result['link'] = (int) db_fetch_cell_prepared("SELECT COUNT(*) FROM plugin_hpcsched_maint_link
 					WHERE cluster_id = ? AND node_name = 'n02' AND host_id = ? AND schedule_id = 501 AND end_time = 1800000600",
 					array($id, $hosts['n02']));

@@ -221,79 +221,34 @@ it('names every hook function that setup.php defines', function () {
 	}
 });
 
-it('clears only confirmations affected by a saved device rename', function (string $hostname, string $description, array $filters) {
+it('checks the saved device only and returns the full hook payload', function () {
 	$GLOBALS['__hpcsched_db_exec'] = [];
-	$GLOBALS['__hpcsched_db_rows'] = ['FROM host WHERE id = ?' => [['hostname' => 'n01.local', 'description' => 'Node 01']]];
-	$save = ['id' => '21', 'hostname' => $hostname, 'description' => $description, 'notes' => 'Edited'];
+	$save = ['id' => '21', 'hostname' => 'n01.local', 'description' => 'Node', 'notes' => 'Edited'];
 
-	expect(Schema::HOOKS['api_device_save']($save))->toBe($save)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
-
-	$GLOBALS['__hpcsched_db_rows']['FROM host WHERE id = ?'] = [$save];
-	$save['id'] = 21;
 	expect(Schema::HOOKS['api_device_new']($save))->toBe($save);
 	$writes = $GLOBALS['__hpcsched_db_exec'];
-
-	if ($filters === []) {
-		expect($writes)->toBe([]);
-	} else {
-		expect($writes)->toHaveCount(1)
-			->and($writes[0]['sql'])->toContain('UPDATE plugin_hpcsched_node_map', "match_state = 'confirmed'", "match_state = 'unmatched'")
-			->and(array_slice($writes[0]['params'], 1))->toBe($filters);
-	}
-})->with([
-	'hostname'         => ['n02.local', 'Node 01', [21]],
-	'alias only'       => ['n01.local', 'Node 02', [21, 3]],
-	'both changed'     => ['n02.local', 'Node 02', [21]],
-	'equivalent names' => [' N01.LOCAL. ', ' NODE 01 ', []],
-	'other fields only' => ['n01.local', 'Node 01', []],
-]);
-
-it('pairs device hooks by positive ID and consumes each original identity once', function () {
-	$GLOBALS['__hpcsched_db_exec']  = [];
-	$GLOBALS['__hpcsched_db_reads'] = [];
-	$GLOBALS['__hpcsched_db_rows']  = ['FROM host WHERE id = ?' => [['hostname' => 'old', 'description' => 'Node']]];
-	$new = ['id' => 0, 'hostname' => 'new', 'description' => 'Node'];
-
-	expect(hpcsched_api_device_save($new))->toBe($new);
-	hpcsched_api_device_new(['id' => 31]);
-	expect($GLOBALS['__hpcsched_db_reads'])->toBe([]);
-
-	hpcsched_api_device_save(['id' => 32]);
-	hpcsched_api_device_save(['id' => 33]);
-	$GLOBALS['__hpcsched_db_rows']['FROM host WHERE id = ?'] = [$new];
-	hpcsched_api_device_new(['id' => 32]);
-	hpcsched_api_device_new(['id' => 32]);
-	hpcsched_api_device_new(['id' => 33]);
-
-	expect(array_column(array_column($GLOBALS['__hpcsched_db_exec'], 'params'), 1))->toBe([32, 33]);
+	expect($writes)->toHaveCount(1)
+		->and($writes[0]['params'][1])->toBe(21);
 });
 
-it('compares stored names after a retry instead of a failed save or a changed hook payload', function () {
+it('does not release mappings without a positive device ID', function (mixed $device) {
 	$GLOBALS['__hpcsched_db_exec'] = [];
-	$GLOBALS['__hpcsched_db_rows'] = ['FROM host WHERE id = ?' => [['hostname' => 'n01', 'description' => 'node']]];
-	$save = ['id' => 34, 'hostname' => 'different', 'description' => 'node'];
 
-	hpcsched_api_device_save($save);
-	// A failed write has no post hook. Another request edits the host before the retry.
-	$GLOBALS['__hpcsched_db_rows']['FROM host WHERE id = ?'][0]['hostname'] = 'n02';
-	hpcsched_api_device_save($save);
-	hpcsched_api_device_new($save);
+	expect(hpcsched_api_device_new($device))->toBe($device)
+		->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+})->with([[null], [[]], [['id' => -1]], [['id' => '0']], [['id' => 'two']]]);
 
-	expect($GLOBALS['__hpcsched_db_exec'])->toBe([]);
-});
-
-it('logs an unreadable device without treating it as a rename or altering the save', function () {
+it('logs a failed release without interrupting Cacti device edits', function () {
 	$GLOBALS['__hpcsched_log']     = [];
-	$GLOBALS['__hpcsched_db_exec'] = [];
-	$GLOBALS['__hpcsched_db_rows'] = ['FROM host WHERE id = ?' => [['hostname' => 'n01', 'description' => 'node']]];
+	$GLOBALS['__hpcsched_db_fail'] = ['UPDATE plugin_hpcsched_node_map'];
 	$save = ['id' => 35, 'hostname' => 'n01', 'description' => 'node'];
 
-	hpcsched_api_device_save($save);
-	$GLOBALS['__hpcsched_db_rows']['FROM host WHERE id = ?'] = false;
-	expect(hpcsched_api_device_new($save))->toBe($save)
-		->and($GLOBALS['__hpcsched_db_exec'])->toBe([])
-		->and(json_encode($GLOBALS['__hpcsched_log']))->toContain('device 35');
+	try {
+		expect(hpcsched_api_device_new($save))->toBe($save)
+			->and(json_encode($GLOBALS['__hpcsched_log']))->toContain('device 35');
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
 });
 
 it('defines plugin tables with the plugin prefix, a key, and no credential column (REQ-CRED-001)', function () {

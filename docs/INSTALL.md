@@ -182,18 +182,24 @@ Keep confirmation out of scheduled jobs.
 
 ### Review a renamed node or a different controller
 
-When you edit a device in Cacti, a new hostname clears its confirmed
-node associations, including manual confirmations. Changing only the
-description clears confirmations that relied on that description.
-The comparison ignores case and trailing dots. Existing maintenance
-windows keep their expiry times. Preview and confirm the new matches
-before the next scheduled sync.
+Schema 5 records the device hostname for each confirmation. For matches
+based on a description it also checks the description. The plugin stores
+a digest of these values and ignores case and trailing dots.
 
-If the Cacti log reports that the plugin could not check the device or
-clear its mappings, pause `sync-maint`. The device edit can succeed while
-the old confirmation remains. Check the stored hostname and description
-against the preview. Resume only when every confirmed pair is correct.
-Review mappings manually after edits that bypass Cacti’s save hooks.
+**Before upgrading**, pause scheduled maintenance syncs. The upgrade
+uses the device names available at upgrade time. It cannot tell whether
+a device was previously renamed. Review the confirmed pairs against
+your inventory before resuming syncs.
+
+After an upgrade, changing a hostname invalidates the device’s confirmed
+associations, including manual confirmations. Changing only the description
+affects matches that relied on it. Existing windows keep their expiry
+times. Preview and confirm any new matches before the next sync.
+
+If the save hook is interrupted, previews and maintenance writes still
+check the saved identity. If the Cacti log reports a mapping update
+failure, review the affected cluster with `map-nodes`. Check other
+clusters for retained claims before assigning a replacement device.
 
 A missing node retains its mapping. If a new name conflicts with the old
 one, verify the rename in Slurm and Cacti, including capitalization. For a

@@ -36,7 +36,7 @@ namespace Somethingwithproof\Hpcsched;
  */
 final class Schema {
 	/** Current schema version number. */
-	public const VERSION = 4;
+	public const VERSION = 5;
 
 	/** Map of Cacti hook names to setup.php callback functions. */
 	public const HOOKS = [
@@ -45,7 +45,6 @@ final class Schema {
 		'config_settings'            => 'hpcsched_config_settings',
 		'draw_navigation_text'       => 'hpcsched_draw_navigation_text',
 		'poller_bottom'              => 'hpcsched_poller_bottom',
-		'api_device_save'            => 'hpcsched_api_device_save',
 		'api_device_new'             => 'hpcsched_api_device_new',
 		'device_remove'              => 'hpcsched_device_remove',
 		'replicate_out'              => 'hpcsched_replicate_out',
@@ -220,7 +219,29 @@ final class Schema {
 				'plugin_hpcsched_maint_link' => true,
 			])),
 			4 => fn (): bool => $this->createTables(array_intersect_key(self::tables(), ['plugin_hpcsched_maint_audit' => true])),
+			5 => fn (): bool => $this->bindConfirmedDevices(),
 		];
+	}
+
+	/**
+	 * Existing confirmations can only use the device names available at upgrade.
+	 * A retry after a failed version write must preserve any earlier binding.
+	 */
+	private function bindConfirmedDevices(): bool {
+		if (!$this->columnExists('plugin_hpcsched_node_map', 'device_identity')) {
+			db_execute_prepared("ALTER TABLE plugin_hpcsched_node_map ADD COLUMN device_identity varchar(64) NOT NULL DEFAULT '' AFTER match_tier", [], true, $this->connection);
+
+			if (!$this->columnExists('plugin_hpcsched_node_map', 'device_identity')) {
+				return false;
+			}
+		}
+
+		$identity = NodeMapRepository::DEVICE_IDENTITY_SQL;
+
+		return db_execute_prepared("UPDATE plugin_hpcsched_node_map AS m
+			INNER JOIN host AS h ON h.id = m.host_id AND h.deleted = ''
+			SET m.device_identity = $identity
+			WHERE m.host_id > 0 AND m.match_state = 'confirmed' AND m.device_identity = ''", [], true, $this->connection) !== false;
 	}
 
 	/**
@@ -237,8 +258,9 @@ final class Schema {
 	}
 
 	/**
-	 * Column exists.
+	 * A preceding ALTER can change the result for the same column.
 	 *
+	 * @phpstan-impure
 	 * @param string $table
 	 * @param string $column
 	 * @return bool
@@ -460,6 +482,7 @@ final class Schema {
 					$int('host_id'),
 					$text('match_state', 16, 'unmatched'),
 					$int('match_tier'),
+					$text('device_identity', 64),
 					$text('source', 16, 'auto'),
 					$int('updated_at'),
 				],

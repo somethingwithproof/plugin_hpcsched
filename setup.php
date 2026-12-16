@@ -466,26 +466,18 @@ function hpcsched_device_access(): \Somethingwithproof\Hpcsched\DeviceAccess {
 	);
 }
 
-/** Share the original device names between Cacti's two save hooks for this request. */
-function hpcsched_device_mappings(): \Somethingwithproof\Hpcsched\NodeMapRepository {
-	static $maps;
-
-	return $maps ??= new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
-}
-
-/** Cacti calls api_device_save before writing the device. A save can still fail. */
-function hpcsched_api_device_save(mixed $device): mixed {
-	if (hpcsched_boot() && is_array($device)) {
-		hpcsched_device_mappings()->rememberDevice(\Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1));
-	}
-
-	return $device;
-}
-
 /** Cacti also calls api_device_new after successful edits to existing devices. */
 function hpcsched_api_device_new(mixed $device): mixed {
 	if (hpcsched_boot() && is_array($device)) {
-		hpcsched_device_mappings()->releaseRenamedDevice(\Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1));
+		$id = \Somethingwithproof\Hpcsched\Row::int($device, 'id', 0, 1);
+
+		if ($id > 0) {
+			$maps = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, new \Somethingwithproof\Hpcsched\SystemClock());
+
+			if (!$maps->releaseRenamedDevice($id)) {
+				\Somethingwithproof\Hpcsched\Log::error(sprintf('Cannot clear node mappings for renamed device %d', $id));
+			}
+		}
 	}
 
 	return $device;
