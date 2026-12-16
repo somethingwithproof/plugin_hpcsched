@@ -26,7 +26,7 @@
  *   cli/hpcsched.php apply --file=PATH --confirm=<PLAN_HASH> [--format=yaml|xml]
  *   cli/hpcsched.php health [--format=text|json]
  *   cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]
- *   cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]
+ *   cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--states=drain|down|drain,down|none] [--format=text|json]
  *
  * Must parse on PHP 8.0 and refuses runtimes below PHP 8.2.
  */
@@ -53,7 +53,7 @@ $hpcsched_cli_usage = 'usage: cli/hpcsched.php export [--format=yaml|xml] [--fil
 	. '       cli/hpcsched.php apply --file=PATH --confirm=PLAN_HASH [--format=yaml|xml]' . PHP_EOL
 	. '       cli/hpcsched.php health [--format=text|json]' . PHP_EOL
 	. '       cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]' . PHP_EOL
-	. '       cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]' . PHP_EOL;
+	. '       cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--states=drain|down|drain,down|none] [--format=text|json]' . PHP_EOL;
 
 $hpcsched_args = array_slice($_SERVER['argv'], 1);
 
@@ -77,6 +77,15 @@ foreach ($hpcsched_args as $arg) {
 		$key = $eq === false ? '' : substr($arg, 2, $eq - 2);
 		if (!in_array($key, array('cluster', 'format', 'confirm', 'retire'), true) || isset($hpcsched_opts[$key])) {
 			fwrite(STDERR, 'ERROR: Expected a single value per map-nodes option' . PHP_EOL . $hpcsched_cli_usage);
+			exit(2);
+		}
+	}
+
+	if ($hpcsched_cmd === 'sync-maint') {
+		$key = $eq === false ? substr($arg, 2) : substr($arg, 2, $eq - 2);
+		$allowed = $eq === false ? array('dry-run', 'apply') : array('cluster', 'states', 'format');
+		if (!in_array($key, $allowed, true) || isset($hpcsched_opts[$key])) {
+			fwrite(STDERR, 'ERROR: Invalid or duplicate sync-maint option' . PHP_EOL . $hpcsched_cli_usage);
 			exit(2);
 		}
 	}
@@ -211,7 +220,12 @@ if ($hpcsched_cmd === 'sync-maint') {
 		exit(2);
 	}
 
-	$sync = hpcsched_maint_synchronizer();
+	try {
+		$sync = isset($hpcsched_opts['states']) ? hpcsched_maint_synchronizer($hpcsched_opts['states']) : hpcsched_maint_synchronizer();
+	} catch (InvalidArgumentException $error) {
+		fwrite(STDERR, 'ERROR: ' . $error->getMessage() . PHP_EOL . $hpcsched_cli_usage);
+		exit(2);
+	}
 
 	if ($dryRun) {
 		$plan = $sync->plan($clusterId);

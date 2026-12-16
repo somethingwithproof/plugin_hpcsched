@@ -209,13 +209,30 @@ every device again.
 
 Neither collection nor confirmation writes Maint schedules. With Maint
 installed, preview the target device IDs and times for the same cluster.
+For new jobs, use `--states=drain` so an unexpected DOWN event can still
+trigger an alert unless an active MAINT reservation covers that node.
 
 ```sh
-php plugins/hpcsched/cli/hpcsched.php sync-maint --cluster=1 --dry-run --format=json
+php plugins/hpcsched/cli/hpcsched.php sync-maint --cluster=1 --states=drain --dry-run --format=json
 ```
 
-Review the actions, including any DOWN nodes, and the warnings. To opt in,
-replace `--dry-run` with `--apply`. The command rebuilds the plan from the latest
+Use exactly one of these values per run. Omitting `--states` keeps the
+existing `drain,down` policy. Active MAINT reservations take precedence
+under every policy, including `none`.
+
+| Option | Eligible node states |
+| --- | --- |
+| `--states=drain` | Drained or draining, excluding any node flagged DOWN |
+| `--states=down` | DOWN, including DOWN+DRAIN |
+| `--states=drain,down` | Both groups |
+| `--states=none` | Reservations only |
+
+Review warnings and removals before applying a narrower policy. With a
+fresh complete snapshot and confirmed mapping, apply removes a plugin-owned
+window if neither the selected states nor a reservation still covers it.
+Unconfirmed windows expire without renewal. Repeat the same `--states`
+option on every run, replacing `--dry-run` with `--apply` to opt in.
+The command rebuilds the plan from the latest
 stored snapshot before each apply. Run one copy at a time, for example
 every five minutes after collection. Monitor the exit code, `errors`,
 `warnings` and actual end times in Maint. A zero exit code can include a skipped cluster.

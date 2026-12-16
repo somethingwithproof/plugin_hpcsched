@@ -27,6 +27,8 @@ namespace Somethingwithproof\Hpcsched;
  * removed, so administrator-created Maint schedules remain untouched.
  */
 final class MaintSynchronizer {
+	/** Existing jobs without --states maintain both kinds of node window. */
+	public const DEFAULT_STATES = 'drain,down';
 	/** Default drain horizon. */
 	public const DEFAULT_DRAIN_HORIZON = 3600;
 	/** Renew margin constant for MaintSynchronizer. */
@@ -42,6 +44,7 @@ final class MaintSynchronizer {
 	 * @param Clock $clock
 	 * @param int $drainHorizon
 	 * @param int $pollerInterval
+	 * @param string $states Node state policy for this invocation. Reservations are independent.
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -51,7 +54,12 @@ final class MaintSynchronizer {
 		private readonly Clock $clock,
 		private readonly int $drainHorizon = self::DEFAULT_DRAIN_HORIZON,
 		private readonly int $pollerInterval = 0,
+		private readonly string $states = self::DEFAULT_STATES,
 	) {
+		if (!in_array($states, ['drain', 'down', self::DEFAULT_STATES, 'none'], true)) {
+			throw new \InvalidArgumentException('--states must be one of "drain", "down", "drain,down", "none"');
+		}
+
 		unset($matcher); // Keep named arguments compatible without inferring maintenance targets.
 	}
 
@@ -168,9 +176,10 @@ final class MaintSynchronizer {
 
 			if ($needsRenewal) {
 				$warnings[] = sprintf(
-					'Cluster %s has a reservation longer than %d seconds. Repeat sync-maint --apply before expiry. '
+					'Cluster %s has a reservation longer than %d seconds. '
+					. 'Repeat sync-maint --apply --cluster=%d --states=%s before expiry. '
 					. 'Collection alone does not renew maintenance.',
-					$cluster->name, $this->drainHorizon,
+					$cluster->name, $this->drainHorizon, $cluster->id, $this->states,
 				);
 			}
 
@@ -199,7 +208,7 @@ final class MaintSynchronizer {
 				}
 
 				if ($desired === null) {
-					// Node returned IDLE/ALLOC/MIXED and has no active MAINT reservation.
+					// The node no longer qualifies under the selected policy or a reservation.
 					if (isset($ownedLinks[$name])) {
 						$link      = $ownedLinks[$name];
 						$actions[] = new MaintAction(
@@ -350,9 +359,6 @@ final class MaintSynchronizer {
 	 * @return array{kind: string, ref: string, start: int, end: int}|null
 	 */
 	private function desiredWindow(array $node, ?array $reservation, int $now): ?array {
-		$flags = array_values(array_filter(explode('+', strtoupper($node['raw_state']))));
-		$state = NodeState::tryFrom($node['state']);
-
 		if ($reservation !== null) {
 			return [
 				'kind'  => 'reservation',
@@ -362,7 +368,15 @@ final class MaintSynchronizer {
 			];
 		}
 
+		$flags = NodeState::normalize(explode('+', $node['raw_state']));
+		$state = NodeState::tryFrom($node['state']);
+
 		if ($state === NodeState::Down || in_array('DOWN', $flags, true)) {
+			// DOWN+DRAIN must never fall through to a drain-only policy.
+			if ($this->states !== 'down' && $this->states !== self::DEFAULT_STATES) {
+				return null;
+			}
+
 			return [
 				'kind'  => 'down',
 				'ref'   => 'slurm:down',
@@ -371,7 +385,8 @@ final class MaintSynchronizer {
 			];
 		}
 
-		if ($state === NodeState::Drained || $state === NodeState::Draining || NodeState::drained($flags)) {
+		if (($this->states === 'drain' || $this->states === self::DEFAULT_STATES)
+			&& ($state === NodeState::Drained || $state === NodeState::Draining || in_array('DRAIN', $flags, true))) {
 			return [
 				'kind'  => 'drain',
 				'ref'   => 'slurm:drain',
