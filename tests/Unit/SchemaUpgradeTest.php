@@ -34,7 +34,7 @@ beforeEach(function () {
 	$GLOBALS['__hpcsched_created_tables'] = [];
 });
 
-it('migrates cleanly from main schema version 2 to version 3 and is idempotent', function () {
+it('upgrades the mapping and audit tables from schema 2 exactly once', function () {
 	$GLOBALS['__hpcsched_db_rows'] = [
 		'SELECT value FROM settings WHERE name = ?' => [['value' => '2']],
 		'information_schema.TABLES'                 => [['c' => 1]],
@@ -45,12 +45,13 @@ it('migrates cleanly from main schema version 2 to version 3 and is idempotent',
 		->and($GLOBALS['__hpcsched_created_tables'])->toBe([
 			['hpcsched', 'plugin_hpcsched_node_map'],
 			['hpcsched', 'plugin_hpcsched_maint_link'],
+			['hpcsched', 'plugin_hpcsched_maint_audit'],
 		]);
 
 	$sqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
 	expect(array_filter($sqls, static fn (string $s): bool => str_contains($s, 'REPLACE INTO settings')))->not->toBeEmpty();
 
-	// Idempotent second run at version 3 issues zero schema writes.
+	// A second run at the current version issues zero schema writes.
 	$GLOBALS['__hpcsched_db_exec']        = [];
 	$GLOBALS['__hpcsched_created_tables'] = [];
 	$GLOBALS['__hpcsched_db_rows']        = [
@@ -86,6 +87,7 @@ it('stops before later migrations and retries when a schema version could not be
 		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'params'))->toBe([
 			['hpcsched_schema_version', '2'],
 			['hpcsched_schema_version', '3'],
+			['hpcsched_schema_version', '4'],
 		]);
 });
 

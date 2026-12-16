@@ -244,6 +244,33 @@ can resume during a reservation. Investigate missing or stale sections
 before retrying. A row count mismatch after an upgrade can require a
 fresh collection because an unchanged response preserves the old count.
 
+### Verify maintenance history
+
+After `sync-maint --apply`, run this query in the primary Cacti database.
+Replace `1` and `n01` with the cluster ID and node name you reviewed.
+
+```sql
+SELECT id, recorded_at, operation, schedule_id, host_id, reason_kind,
+       source_ref, start_time, end_time
+FROM plugin_hpcsched_maint_audit
+WHERE cluster_id = 1 AND node_name = 'n01'
+ORDER BY id DESC LIMIT 20;
+```
+
+Each committed schedule change adds one row. Match `host_id` to the Cacti
+device and `schedule_id` to Maint. Times are Unix seconds. `recorded_at`
+is the time of the change. `create` and `update` show the new window,
+device and reason. `remove` preserves the last owned window and reason.
+The source is the reservation name, `slurm:drain` or `slurm:down`.
+Dry runs, unchanged replays and natural expiry add no rows. An audit write
+failure rolls back that schedule change. Other changes in the same run
+can commit separately.
+
+History starts at schema 4. The plugin keeps it after cluster removal
+and has no automatic purge. Include it in database backups. Uninstall
+keeps the table by default. Clearing the option to keep tables also
+deletes the history on uninstall.
+
 ## Upgrade
 
 Back up the Cacti database and the previous plugin directory together.
@@ -251,5 +278,6 @@ Record local token paths separately because configuration exports redact
 them. Disable the plugin, let active readers finish, deploy the same
 verified revision to each host and reopen **Plugins** as an administrator.
 Enable the plugin and repeat the health, template and snapshot checks.
-Schema 3 adds node mappings and Maint schedule links. To roll back a
-schema change, restore the matching database and plugin backup together.
+Schema 3 adds node mappings and Maint schedule links. Schema 4 adds the
+maintenance audit table without replaying earlier changes. To roll back
+a schema change, restore the matching database and plugin backup together.

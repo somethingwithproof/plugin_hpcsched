@@ -302,6 +302,19 @@ final class MaintRepository {
 		));
 	}
 
+	/** Copy the current link inside the change transaction, before any removal. */
+	private function audit(MaintAction $action, string $operation, int $scheduleId): bool {
+		return $this->inTransaction() && db_execute_prepared(
+			'INSERT INTO plugin_hpcsched_maint_audit
+				(operation, recorded_at, cluster_id, node_name, host_id, schedule_id, reason_kind, source_ref, start_time, end_time)
+			 SELECT ?, ?, cluster_id, node_name, host_id, schedule_id, reason_kind, source_ref, start_time, end_time
+			 FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ? AND schedule_id = ?',
+			[$operation, $this->clock->now(), $action->clusterId, $action->nodeName, $scheduleId],
+			false,
+			$this->connection,
+		) !== false && db_affected_rows($this->connection) === 1;
+	}
+
 	/**
 	 * Create a one-time Maint schedule, attach the host, and record ownership
 	 * in plugin_hpcsched_maint_link atomically.
@@ -355,7 +368,7 @@ final class MaintRepository {
 			) !== false;
 		}
 
-		if ($ok && db_commit_transaction($this->connection)) {
+		if ($ok && $this->audit($action, 'create', $scheduleId) && $this->commit()) {
 			return $scheduleId;
 		}
 
@@ -379,6 +392,30 @@ final class MaintRepository {
 
 		if (!$this->beginChange($action, 'update')) {
 			return false;
+		}
+
+		// Cacti counts matched rows, even if the values are identical.
+		// A concurrent apply may already have made this exact change.
+		$rows = db_fetch_assoc_prepared(
+			'SELECT (s.stime <> ? OR s.etime <> ? OR h.host <> ? OR l.host_id <> ?
+				OR CAST(l.reason_kind AS BINARY) <> ? OR CAST(l.source_ref AS BINARY) <> ?
+				OR l.start_time <> ? OR l.end_time <> ?) AS changed
+			 FROM plugin_maint_schedules AS s
+			 INNER JOIN plugin_maint_hosts AS h ON h.schedule = s.id AND h.type = 1
+			 INNER JOIN plugin_hpcsched_maint_link AS l ON l.schedule_id = s.id
+			 WHERE s.id = ? AND l.cluster_id = ? AND l.node_name = ? LIMIT 2 FOR UPDATE',
+			[$action->startTime, $action->endTime, $action->hostId, $action->hostId, $action->reasonKind, $action->sourceRef,
+				$action->startTime, $action->endTime, $action->scheduleId, $action->clusterId, $action->nodeName],
+			false, $this->connection,
+		);
+
+		if (!$this->inTransaction()) {
+			return false;
+		}
+
+		$changed = is_array($rows) && count($rows) === 1 ? ($rows[0]['changed'] ?? null) : null;
+		if (!in_array($changed, [1, '1'], true)) {
+			return db_rollback_transaction($this->connection) && in_array($changed, [0, '0'], true);
 		}
 
 		$ok = db_execute_prepared(
@@ -406,7 +443,7 @@ final class MaintRepository {
 			) !== false;
 		}
 
-		if ($ok && db_commit_transaction($this->connection)) {
+		if ($ok && $this->audit($action, 'update', $action->scheduleId) && $this->commit()) {
 			return true;
 		}
 
@@ -446,6 +483,14 @@ final class MaintRepository {
 					false,
 					$this->connection,
 				) !== false;
+
+				if ($ok) {
+					$ok = match (db_affected_rows($this->connection)) {
+						0 => true, // Only a stale link remains.
+						1 => $this->audit($action, 'remove', $action->scheduleId),
+						default => false,
+					};
+				}
 			}
 		}
 
@@ -458,7 +503,7 @@ final class MaintRepository {
 			) !== false;
 		}
 
-		if ($ok && db_commit_transaction($this->connection)) {
+		if ($ok && $this->commit()) {
 			return true;
 		}
 
@@ -467,5 +512,10 @@ final class MaintRepository {
 		}
 
 		return false;
+	}
+
+	/** Cacti 1.2.31 checks the default transaction even for a supplied PDO. */
+	private function commit(): bool {
+		return $this->inTransaction() && ($this->connection === false ? db_commit_transaction() : $this->connection->commit());
 	}
 }

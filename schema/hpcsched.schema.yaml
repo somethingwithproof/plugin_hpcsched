@@ -95,6 +95,7 @@ state:
     - plugin_hpcsched_share
     - plugin_hpcsched_node_map
     - plugin_hpcsched_maint_link
+    - plugin_hpcsched_maint_audit
   settings:
     - hpcsched_schema_version
     - hpcsched_templates_version
