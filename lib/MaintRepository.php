@@ -65,6 +65,8 @@ final class MaintRepository {
 	/**
 	 * Each action already has its own transaction. Lock the controller
 	 * and publication records until commit, rejecting superseded plans.
+	 * Pass log=false on writes so Cacti cannot retry a deadlocked
+	 * statement after InnoDB releases the confirmation lock.
 	 */
 	private function beginChange(MaintAction $action): bool {
 		if (!db_begin_transaction($this->connection)) {
@@ -114,7 +116,20 @@ final class MaintRepository {
 			}
 		}
 
-		return true;
+		// Keep confirmation and the target device stable through the write.
+		// A removal can refer to the previous host after a confirmed remap.
+		$sql = "SELECT COUNT(*) FROM plugin_hpcsched_node_map AS m
+			INNER JOIN host AS h ON h.id = m.host_id AND h.deleted = ''
+				AND LOWER(h.hostname) NOT REGEXP '[.]hpcsched[.]invalid[.]*[[:space:]]*$'
+			WHERE m.cluster_id = ? AND m.node_name = ? AND m.match_state = ?";
+		$params = [$action->clusterId, $action->nodeName, NodeMatchState::Confirmed->value];
+
+		if ($action->operation !== 'remove') {
+			$sql .= ' AND m.host_id = ?';
+			$params[] = $action->hostId;
+		}
+
+		return Row::count(db_fetch_cell_prepared($sql . ' FOR UPDATE', $params, '', true, $this->connection)) === 1;
 	}
 
 	/**
@@ -208,7 +223,7 @@ final class MaintRepository {
 		$ok = db_execute_prepared(
 			"INSERT INTO plugin_maint_schedules (enabled, name, mtype, stime, etime, minterval) VALUES ('on', ?, 1, ?, ?, 0)",
 			[substr($scheduleName, 0, 128), $action->startTime, $action->endTime],
-			true,
+			false,
 			$this->connection,
 		) !== false;
 
@@ -219,7 +234,7 @@ final class MaintRepository {
 			$ok = db_execute_prepared(
 				'INSERT INTO plugin_maint_hosts (type, host, schedule) VALUES (1, ?, ?)',
 				[$action->hostId, $scheduleId],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 		}
@@ -230,7 +245,7 @@ final class MaintRepository {
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), schedule_id = VALUES(schedule_id), reason_kind = VALUES(reason_kind), source_ref = VALUES(source_ref), start_time = VALUES(start_time), end_time = VALUES(end_time), synced_at = VALUES(synced_at)',
 				[$action->clusterId, $action->nodeName, $action->hostId, $scheduleId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now()],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 		}
@@ -239,7 +254,9 @@ final class MaintRepository {
 			return $scheduleId;
 		}
 
-		db_rollback_transaction($this->connection);
+		if ($this->inTransaction()) {
+			db_rollback_transaction($this->connection);
+		}
 
 		return 0;
 	}
@@ -262,7 +279,7 @@ final class MaintRepository {
 		$ok = db_execute_prepared(
 			'UPDATE plugin_maint_schedules SET stime = ?, etime = ? WHERE id = ?',
 			[$action->startTime, $action->endTime, $action->scheduleId],
-			true,
+			false,
 			$this->connection,
 		) !== false;
 
@@ -270,7 +287,7 @@ final class MaintRepository {
 			$ok = db_execute_prepared(
 				'UPDATE plugin_maint_hosts SET host = ? WHERE type = 1 AND schedule = ?',
 				[$action->hostId, $action->scheduleId],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 		}
@@ -279,7 +296,7 @@ final class MaintRepository {
 			$ok = db_execute_prepared(
 				'UPDATE plugin_hpcsched_maint_link SET host_id = ?, reason_kind = ?, source_ref = ?, start_time = ?, end_time = ?, synced_at = ? WHERE cluster_id = ? AND node_name = ?',
 				[$action->hostId, $action->reasonKind, $action->sourceRef, $action->startTime, $action->endTime, $this->clock->now(), $action->clusterId, $action->nodeName],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 		}
@@ -288,7 +305,9 @@ final class MaintRepository {
 			return true;
 		}
 
-		db_rollback_transaction($this->connection);
+		if ($this->inTransaction()) {
+			db_rollback_transaction($this->connection);
+		}
 
 		return false;
 	}
@@ -311,7 +330,7 @@ final class MaintRepository {
 			$ok = db_execute_prepared(
 				'DELETE FROM plugin_maint_hosts WHERE type = 1 AND host = ? AND schedule = ?',
 				[$action->hostId, $action->scheduleId],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 
@@ -319,7 +338,7 @@ final class MaintRepository {
 				$ok = db_execute_prepared(
 					'DELETE FROM plugin_maint_schedules WHERE id = ?',
 					[$action->scheduleId],
-					true,
+					false,
 					$this->connection,
 				) !== false;
 			}
@@ -329,7 +348,7 @@ final class MaintRepository {
 			$ok = db_execute_prepared(
 				'DELETE FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ?',
 				[$action->clusterId, $action->nodeName],
-				true,
+				false,
 				$this->connection,
 			) !== false;
 		}
@@ -338,7 +357,9 @@ final class MaintRepository {
 			return true;
 		}
 
-		db_rollback_transaction($this->connection);
+		if ($this->inTransaction()) {
+			db_rollback_transaction($this->connection);
+		}
 
 		return false;
 	}

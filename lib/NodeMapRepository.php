@@ -42,12 +42,14 @@ final class NodeMapRepository {
 		$out = [];
 
 		foreach (Row::rows(db_fetch_assoc_prepared("SELECT id, hostname, description FROM host WHERE deleted = '' ORDER BY id", [], true, $this->connection)) as $row) {
-			$id = Row::int($row, 'id', 0, 1);
+			$id       = Row::int($row, 'id', 0, 1);
+			$hostname = Row::string($row, 'hostname');
 
-			if ($id > 0) {
+			// DeviceProvisioner creates cluster graph placeholders, not compute nodes.
+			if ($id > 0 && !str_ends_with(NodeMatcher::norm($hostname), '.hpcsched.invalid')) {
 				$out[] = [
 					'id'          => $id,
-					'hostname'    => Row::string($row, 'hostname'),
+					'hostname'    => $hostname,
 					'description' => Row::string($row, 'description'),
 				];
 			}
@@ -131,6 +133,104 @@ final class NodeMapRepository {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Rebuild the preview on confirmation. Serializable reads keep the
+	 * cluster, nodes, device candidates and existing mappings stable until
+	 * commit, including new devices that would turn a match ambiguous.
+	 */
+	public function mapNodes(int $clusterId, int $pollerInterval, ?string $confirm = null): NodeMappingPlan {
+		$isolation = $confirm === null ? 'REPEATABLE READ' : 'SERIALIZABLE';
+
+		if (!db_execute_prepared("SET TRANSACTION ISOLATION LEVEL $isolation", [], true, $this->connection)
+			|| !db_begin_transaction($this->connection)) {
+			throw new DatabaseError('Cannot start node mapping transaction.');
+		}
+
+		$committed = false;
+
+		try {
+			$cluster = (new ClusterRepository($this->connection, $this->clock))->get($clusterId);
+
+			if ($cluster === null || !$cluster->enabled()) {
+				throw new \RuntimeException('Cluster does not exist or is disabled.');
+			}
+
+			$sections  = $this->sections($clusterId);
+			$record    = $sections['nodes'] ?? null;
+			$nodes     = $this->clusterNodes($clusterId);
+			$evaluator = new FreshnessEvaluator($this->clock);
+
+			if ($record === null || $record->records !== count($nodes) || $record->observedAt <= $cluster->updatedAt
+				|| !ClusterValues::usable($cluster, $sections, Section::Nodes, $evaluator, $pollerInterval)) {
+				throw new \RuntimeException('A complete, current node snapshot is required.');
+			}
+
+			$saved = $this->mappings($clusterId);
+			$plan  = NodeMappingPlan::build($cluster, $nodes, $this->cactiHosts(), $saved);
+
+			if (!$this->inTransaction()) {
+				throw new DatabaseError('Node mapping transaction ended during preview.');
+			}
+
+			if ($confirm === null) {
+				return $plan;
+			}
+
+			if (!hash_equals($plan->id, $confirm)) {
+				throw new \RuntimeException('The mapping plan changed or the hash is incorrect. Preview again.');
+			}
+
+			foreach ($plan->mappings as $row) {
+				if ($row['state'] !== 'proposed') {
+					continue;
+				}
+
+				// Disable automatic retries: Cacti can retry a deadlocked
+				// statement outside the transaction that validated the plan.
+				$values = [$row['host_id'], 'confirmed', $row['tier'], 'cli', $this->clock->now()];
+				$key    = [$clusterId, $row['node_name']];
+
+				if (isset($saved[$row['node_name']])) {
+					$sql = "UPDATE plugin_hpcsched_node_map SET host_id = ?, match_state = ?, match_tier = ?, source = ?, updated_at = ?
+						WHERE cluster_id = ? AND node_name = ? AND source = 'auto' AND match_state <> 'confirmed'";
+					$params = array_merge($values, $key);
+				} else {
+					$sql = 'INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)';
+					$params = array_merge($key, $values);
+				}
+
+				if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+					throw new DatabaseError('Cannot save the node mappings. Preview again.');
+				}
+			}
+
+			// Cacti 1.2.31 checks the default connection even when passed a PDO.
+			$committed = $this->inTransaction()
+				&& ClusterValues::usable($cluster, $sections, Section::Nodes, new FreshnessEvaluator($this->clock), $pollerInterval)
+				&& ($this->connection === false ? db_commit_transaction() : $this->connection->commit());
+
+			if (!$committed) {
+				throw new DatabaseError('Cannot commit the node mappings. Preview again.');
+			}
+
+			return $plan;
+		} finally {
+			if (!$committed && $this->inTransaction()) {
+				db_rollback_transaction($this->connection);
+			}
+		}
+	}
+
+	/**
+	 * A deadlock can end a transaction during a read.
+	 *
+	 * @phpstan-impure
+	 */
+	private function inTransaction(): bool {
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
 	}
 
 	/**

@@ -134,6 +134,15 @@ it('does not schedule maintenance for an exact match shared with a short-name ca
 
 	array_shift($GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node ']);
 	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section'][0]['records'] = 1;
+	// Even a unique match is only a proposal until an administrator confirms it.
+	$result = hpcsched_maint_synchronizer()->apply();
+	expect($result['applied'])->toBe(0)
+		->and($result['plan']->warnings[0])->toContain('map-nodes --cluster=1')
+		->and(hpcsched_maint_writes())->toBe([]);
+
+	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'] = [
+		['node_name' => 'gpu', 'host_id' => 11, 'match_state' => 'confirmed'],
+	];
 	$actions = hpcsched_maint_synchronizer()->plan()->actions;
 
 	expect($actions)->toHaveCount(1)
@@ -186,8 +195,12 @@ it('plans create, update, and removal of hpcsched-managed Maint windows without 
 			'created_at'           => $now - 3600,
 			'updated_at'           => $now - 3600,
 		]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_node_map' => [['c' => 1]],
 		'FROM plugin_hpcsched_node_map' => [
 			['node_name' => 'n01', 'host_id' => 11, 'match_state' => NodeMatchState::Confirmed->value, 'match_tier' => 1, 'source' => 'manual'],
+			['node_name' => 'n02', 'host_id' => 12, 'match_state' => 'confirmed'],
+			['node_name' => 'n03', 'host_id' => 13, 'match_state' => 'confirmed'],
+			['node_name' => 'n04', 'host_id' => 14, 'match_state' => 'confirmed'],
 		],
 		'FROM plugin_hpcsched_section' => hpcsched_maint_sections($now, 4, 1),
 		'FROM plugin_hpcsched_node ' => [
@@ -268,6 +281,7 @@ it('keeps updated windows inside the reservation and the renewable horizon', fun
 		]],
 		'FROM plugin_hpcsched_section' => hpcsched_maint_sections($now, 1, 2),
 		'FROM plugin_hpcsched_node ' => [['name' => 'n01', 'state' => 'idle', 'raw_state' => 'IDLE']],
+		'SELECT COUNT(*) FROM plugin_hpcsched_node_map' => [['c' => 1]],
 		'FROM plugin_hpcsched_node_map' => [['node_name' => 'n01', 'host_id' => 11, 'match_state' => 'confirmed']],
 		'FROM plugin_hpcsched_reservation' => [
 			['name' => 'first', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 80, 'end_time' => $now + $end - 10],
@@ -311,6 +325,7 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 			['name' => 'n01', 'state' => 'drained', 'raw_state' => 'IDLE+DRAIN'],
 			['name' => 'n02', 'state' => 'idle', 'raw_state' => 'IDLE'],
 		],
+		'SELECT COUNT(*) FROM plugin_hpcsched_node_map' => [['c' => 1]],
 		'FROM plugin_hpcsched_node_map' => [
 			['node_name' => 'n01', 'host_id' => 11, 'match_state' => 'confirmed'],
 			['node_name' => 'n02', 'host_id' => 12, 'match_state' => 'confirmed'],
@@ -327,16 +342,56 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 	return $sync;
 }
 
+it('leaves unconfirmed windows to expire and skips reservation proposals', function (string $state) {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	foreach ($rows['FROM plugin_hpcsched_node_map'] as $i => $mapping) {
+		$rows['FROM plugin_hpcsched_node_map'][$i]['match_state'] = $state;
+	}
+	$rows['FROM host'] = [
+		['id' => 11, 'hostname' => 'n01', 'description' => 'node 1'],
+		['id' => 12, 'hostname' => 'n02', 'description' => 'node 2'],
+	];
+
+	$result = $sync->apply();
+	expect($result['applied'])->toBe(0)
+		->and($result['plan']->actions)->toBe([])
+		->and($result['plan']->warnings[0])->toContain('map-nodes --cluster=1')
+		->and(hpcsched_maint_writes())->toBe([]);
+
+	$rows['FROM plugin_hpcsched_node '][0] = ['name' => 'n01', 'state' => 'idle', 'raw_state' => 'IDLE'];
+	expect($sync->plan()->actions)->toBe([]);
+
+	$rows['FROM plugin_hpcsched_node '] = [];
+	$rows['FROM plugin_hpcsched_section'] = hpcsched_maint_sections(1800000000, 0, 1);
+	expect($sync->apply()['applied'])->toBe(0)
+		->and(hpcsched_maint_writes())->toBe([]);
+})->with(['proposed', 'ambiguous', 'unmatched']);
+
+it('rejects changes if confirmation is lost between preview and the locked write', function () {
+	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
+	$GLOBALS['__hpcsched_db_rows']['SELECT COUNT(*) FROM plugin_hpcsched_node_map'] = [['c' => 0]];
+	$outcome = $sync->apply();
+
+	expect(array_column($outcome['plan']->actions, 'operation'))->toBe(['update', 'create'])
+		->and($outcome['applied'])->toBe(0)
+		->and($outcome['errors'])->toHaveCount(2)
+		->and(hpcsched_maint_writes())->toBe([]);
+});
+
 it('refuses maintenance writes when the snapshot changes before the action', function (string $change) {
 	$now  = 1800000000;
 	$sync = hpcsched_maint_fixture(new FixedClock($now));
 	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_node_map'][] = ['node_name' => 'gone', 'host_id' => 13, 'match_state' => 'confirmed'];
 	$rows['FROM plugin_hpcsched_maint_link'][] = [
 		'node_name' => 'gone', 'host_id' => 13, 'schedule_id' => 503, 'reason_kind' => 'drain',
 		'source_ref' => 'slurm:drain', 'start_time' => $now - 90, 'end_time' => $now + 300,
 	];
 
-	if ($change === 'failed lock read') {
+	if ($change === 'revoked confirmation') {
+		$rows['SELECT COUNT(*) FROM plugin_hpcsched_node_map'] = [['c' => 0]];
+	} elseif ($change === 'failed lock read') {
 		$rows = ['FROM plugin_hpcsched_section WHERE cluster_id = ? FOR UPDATE' => false] + $rows;
 	} elseif ($change === 'controller') {
 		$current = $rows['FROM plugin_hpcsched_cluster'];
@@ -357,7 +412,7 @@ it('refuses maintenance writes when the snapshot changes before the action', fun
 	$sql = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
 	expect(array_count_values($sql)['ROLLBACK'])->toBe(array_count_values($sql)['BEGIN'])
 		->and($sql)->not->toContain('COMMIT');
-})->with(['controller', 'nodes', 'reservations', 'failed lock read']);
+})->with(['controller', 'nodes', 'reservations', 'failed lock read', 'revoked confirmation']);
 
 it('refuses a plan if a consistent scheduler snapshot cannot be read', function () {
 	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
@@ -530,6 +585,7 @@ it('uses the poller interval for nodes and ignores old rows from disabled reserv
 		]],
 		'FROM plugin_hpcsched_section' => [hpcsched_maint_sections($now - 450, 1, 0)[0]],
 		'FROM plugin_hpcsched_node ' => [['name' => 'n01', 'state' => 'drained', 'raw_state' => 'IDLE+DRAIN']],
+		'SELECT COUNT(*) FROM plugin_hpcsched_node_map' => [['c' => 1]],
 		'FROM plugin_hpcsched_node_map' => [['node_name' => 'n01', 'host_id' => 11, 'match_state' => 'confirmed']],
 		'FROM plugin_hpcsched_reservation' => [[
 			'name' => 'old', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 3600, 'end_time' => $now + 300,
@@ -695,9 +751,12 @@ it('handles future reservations, ambiguous idle removals, host remapping, and in
 			'created_at'           => $now - 3600,
 			'updated_at'           => $now - 3600,
 		]],
+		'SELECT COUNT(*) FROM plugin_hpcsched_node_map' => [['c' => 1]],
 		'FROM plugin_hpcsched_node_map' => [
 			// Confirmed mapping moved from host 10 to host 20.
 			['node_name' => 'n01', 'host_id' => 20, 'match_state' => NodeMatchState::Confirmed->value, 'match_tier' => 1, 'source' => 'manual'],
+			['node_name' => 'n02', 'host_id' => 21, 'match_state' => 'confirmed'],
+			['node_name' => 'n03', 'host_id' => 22, 'match_state' => 'confirmed'],
 		],
 		'FROM plugin_hpcsched_section' => hpcsched_maint_sections($now, 3, 1),
 		'FROM plugin_hpcsched_node ' => [
