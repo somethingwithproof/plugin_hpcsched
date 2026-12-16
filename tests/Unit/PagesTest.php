@@ -134,6 +134,48 @@ describe('device permissions (REQ-SEC-001, REQ-SEC-002)', function () {
 			->and($access->device(30))->toBeFalse();
 	});
 
+	it('requires access to every compute device affected by a controller edit', function () {
+		$repo = new ClusterRepository(false, new FixedClock(100000));
+		$cluster = $repo->all()[1];
+		$input = ClusterInput::parse([
+			'name' => 'mine', 'poller_id' => '1', 'transport' => 'commands',
+			'collect_interval' => '60', 'slurm_conf' => '/etc/slurm/other.conf',
+		], $cluster, [1 => 'Main'], hpcsched_form_settings());
+		$GLOBALS['__hpcsched_db_rows'] = [
+			'SELECT m.host_id AS mapped_host_id' => [['mapped_host_id' => 40], ['mapped_host_id' => 50]],
+		] + $GLOBALS['__hpcsched_db_rows'];
+		$GLOBALS['__hpcsched_db_exec'] = [];
+		$limited = hpcsched_access(20, 40);
+
+		expect($limited->cluster($cluster))->toBeTrue()
+			->and($repo->save($input, $limited))->toBe(0)
+			->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['BEGIN', 'ROLLBACK']);
+
+		$GLOBALS['__hpcsched_db_exec'] = [];
+		expect($repo->save($input, hpcsched_access(20, 40, 50)))->toBe(2)
+			->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toContain('COMMIT');
+	});
+
+	it('does not write after a failed or interrupted scope check', function (string $failure) {
+		$repo = new ClusterRepository(false, new FixedClock(100000));
+		$input = ClusterInput::parse([
+			'name' => 'mine', 'poller_id' => '1', 'transport' => 'commands',
+			'collect_interval' => '60', 'slurm_conf' => '/etc/slurm/other.conf',
+		], $repo->all()[1], [1 => 'Main'], hpcsched_form_settings());
+		$GLOBALS['__hpcsched_db_rows'] = [
+			'SELECT m.host_id AS mapped_host_id' => $failure === 'read' ? false : [['mapped_host_id' => 40]],
+		] + $GLOBALS['__hpcsched_db_rows'];
+		$GLOBALS['__hpcsched_db_exec'] = [];
+		$GLOBALS['__hpcsched_in_tx'] = $failure === 'transaction' ? [0, 0] : [];
+
+		try {
+			expect($repo->save($input, hpcsched_access(20, 40)))->toBe(0)
+				->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe($failure === 'read' ? ['BEGIN', 'ROLLBACK'] : ['BEGIN']);
+		} finally {
+			$GLOBALS['__hpcsched_in_tx'] = [];
+		}
+	})->with(['read', 'transaction']);
+
 	it('leaves a cluster whose device no longer exists to administrators, who can give it a device again', function () {
 		$clusters = (new ClusterRepository(false, new FixedClock(100000)))->all();
 		$cluster  = $clusters[2];

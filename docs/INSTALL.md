@@ -135,11 +135,80 @@ The [fixture measurements](PLAN.md#performance) cover up to 10,000 nodes,
 100,000 jobs and eight partitions. Check the device preview for graph
 and data source counts, then measure a poll cycle at your site's load.
 
+## Confirm node mappings before enabling maintenance
+
+**Upgrade change.** A unique device match now needs confirmation before
+`sync-maint` can create or renew a schedule. Existing confirmed mappings
+remain valid. If a mapping is unconfirmed, the plugin leaves its existing
+windows untouched until they expire. Alerts can then resume even if the
+node is still drained or reserved.
+
+Run `map-nodes` and `sync-maint` against the primary Cacti database.
+Remote pollers receive cluster settings through replication. They do
+not receive these confirmations. After a fresh collection, preview one
+cluster. Replace `1` with its ID.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --format=json
+```
+
+Review **every** `proposed` pair in `mappings`. Compare the node name,
+hostname and address with the Cacti device ID, hostname and description.
+The command skips ambiguous, unmatched, conflicting and absent nodes.
+Generated cluster devices under `.hpcsched.invalid` cannot be targets.
+Check `claimed_by_clusters` for saved device claims in other clusters.
+A claim blocks a new proposal. Existing confirmations remain visible.
+
+Confirmation saves all proposed pairs together. If any pair is wrong,
+correct the inventory and preview again. Otherwise, replace `PLAN_HASH`
+with the 16-character `plan_id` from the reviewed output.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --confirm=PLAN_HASH --format=json
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --format=json
+```
+
+Check the applied count and verify that the second preview shows the
+expected pairs as `confirmed`. If the plan changes or the snapshot goes
+stale, collect fresh data and review a new preview before retrying.
+Keep confirmation out of scheduled jobs.
+
+### Review a renamed node or a different controller
+
+A missing node retains its mapping. If a new name conflicts with the old
+one, verify the rename in Slurm and Cacti, including capitalization. For a
+mapping confirmed with this CLI or an empty automatic mapping left by a
+controller change, preview retirement of the absent name. If it still
+owns a live window, wait for expiry. Retirement stops if the plugin
+cannot verify the schedule and device. Do not retire a name during a
+temporary collection outage.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --format=json
+php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --confirm=PLAN_HASH
+```
+
+Replace `n01` with the exact old spelling. Check the device ID (empty
+for a cleared mapping). If the preview shows `expired_link`, compare its
+schedule name and ID, device ID and start and end times with Maint. Use the
+retirement preview’s own `plan_id` only if they match. Retirement removes
+the mapping and releases any reviewed expired ownership link. It leaves
+the Cacti device, Maint schedule and attachment intact. Preview and
+confirm the replacement name separately.
+
+Changing the poller, transport, active Slurm configuration path or REST
+URL through the primary cluster editor or configuration import requires
+fresh collection and review of CLI mappings. The web editor requires
+access to every device whose CLI confirmation would be cleared. A
+collection using the old configuration cannot publish after the change.
+The plugin cannot detect an endpoint change behind an unchanged path
+or URL. Pause scheduled applies before making that change and check
+every device again.
+
 ## Preview and renew maintenance
 
-Collection updates the scheduler snapshot. It does not write or renew
-Maint schedules. With Maint installed, preview the mappings, device IDs
-and times before enabling any changes. Replace `1` with the cluster ID.
+Neither collection nor confirmation writes Maint schedules. With Maint
+installed, preview the target device IDs and times for the same cluster.
 
 ```sh
 php plugins/hpcsched/cli/hpcsched.php sync-maint --cluster=1 --dry-run --format=json

@@ -124,6 +124,26 @@ it('computes a deterministic plan hash and gates apply behind confirmation hash 
 		->and($GLOBALS['__hpcsched_db_exec'])->not->toBeEmpty();
 });
 
+it('reports a failed retarget and accepts a cluster save that also releases multiple mappings', function () {
+	hpcsched_seed_casc_db();
+	$service = hpcsched_casc_service();
+	$yaml = "schema_version: 1\nclusters:\n  - name: prod-slurm\n    poller_id: 2\n    transport: commands\n";
+	$tree = ConfigCodec::parse(ConfigCodec::YAML, $yaml);
+	$hash = $service->plan($tree)->id();
+
+	try {
+		$GLOBALS['__hpcsched_db_fail'] = ['plugin_hpcsched_node_map'];
+		expect($service->apply($tree, $hash))->toBe(['Failed to update cluster prod-slurm']);
+
+		$GLOBALS['__hpcsched_db_fail'] = [];
+		$GLOBALS['__hpcsched_affected'] = 3;
+		expect($service->apply($tree, $hash))->toBe([]);
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+		$GLOBALS['__hpcsched_affected'] = 1;
+	}
+});
+
 it('binds token_file into the confirmation hash while keeping plan preview redacted', function () {
 	hpcsched_seed_casc_db();
 	$service = hpcsched_casc_service();

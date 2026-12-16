@@ -66,6 +66,20 @@ it('installs fresh with tracked tables, hooks, and three realms, leaving the plu
 		->and($state['admin'])->toBe(2);
 });
 
+it('releases only CLI confirmations when the saved controller changes', function () {
+	lifecycle('install');
+	lifecycle('seed');
+
+	$result = lifecycle('retarget_cluster')['result'];
+	$released = ['host_id' => 0, 'match_state' => 'unmatched', 'match_tier' => 0, 'source' => 'auto'];
+
+	expect($result['edited'])->toBeTrue()
+		->and($result['stale'])->toBeTrue()
+		->and($result['unchanged'])->toBe($result['before'])
+		->and($result['retargeted'])->toBeTrue()
+		->and($result['after'])->toBe(['n01' => $released, 'n02' => $result['before']['n02'], 'n03' => $released]);
+});
+
 it('enables and disables through core, keeping data on disable', function () {
 	lifecycle('install');
 	lifecycle('seed');

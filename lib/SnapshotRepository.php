@@ -44,21 +44,32 @@ final class SnapshotRepository {
 	}
 
 	/**
-	 * Apply.
+	 * Publish only for the configuration loaded before collection. Direct
+	 * callers must pass that cluster's updated_at. The five-argument form
+	 * works only for rows whose stored revision is zero.
 	 *
 	 * @param int $clusterId
 	 * @param string $holder
 	 * @param int $now
 	 * @param int $interval
 	 * @param Snapshot $snapshot
+	 * @param int $clusterUpdatedAt
 	 * @return bool
 	 */
-	public function apply(int $clusterId, string $holder, int $now, int $interval, Snapshot $snapshot): bool {
-		if (!db_begin_transaction($this->connection)) {
+	public function apply(int $clusterId, string $holder, int $now, int $interval, Snapshot $snapshot, int $clusterUpdatedAt = 0): bool {
+		if ($clusterUpdatedAt < 0 || !db_begin_transaction($this->connection)) {
 			return false;
 		}
 
-		$ok = Row::count(db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder = ? AND lease_expires >= ? FOR UPDATE', [$clusterId, $holder, $now], '', true, $this->connection)) === 1;
+		// A delayed reader can start collecting after its controller was
+		// replaced. Lock the revision and the lease together through commit.
+		$row = db_fetch_row_prepared(
+			"SELECT c.updated_at FROM plugin_hpcsched_cluster AS c
+			INNER JOIN plugin_hpcsched_run AS r ON r.cluster_id = c.id
+			WHERE c.id = ? AND c.admin_state = 'enabled' AND r.holder = ? AND r.lease_expires >= ? FOR UPDATE",
+			[$clusterId, $holder, $now], false, $this->connection,
+		);
+		$ok = is_array($row) && Row::int($row, 'updated_at', -1, 0) === $clusterUpdatedAt && $this->inTransaction();
 
 		$stamps = [$snapshot->startedAt, $now, $interval];
 
@@ -114,7 +125,7 @@ final class SnapshotRepository {
 		// ingestion time and count, but the data is current as of this run.
 		if ($outcome->unchanged) {
 			return db_execute_prepared('UPDATE plugin_hpcsched_section SET state = ?, error_class = \'\', attempted_at = ?, observed_at = ?, collect_interval = ? WHERE cluster_id = ? AND section = ?',
-				[$outcome->state->value, $now, $stamps[0], $stamps[2], $clusterId, $section->value], true, $this->connection) !== false;
+				[$outcome->state->value, $now, $stamps[0], $stamps[2], $clusterId, $section->value], false, $this->connection) !== false;
 		}
 
 		if ($outcome->state === SectionState::Completed) {
@@ -126,7 +137,7 @@ final class SnapshotRepository {
 				$table = $section === Section::Nodes ? 'plugin_hpcsched_node' : 'plugin_hpcsched_reservation';
 
 				try {
-					$records = Row::count(db_fetch_cell_prepared("SELECT COUNT(*) FROM $table WHERE cluster_id = ?", [$clusterId], '', true, $this->connection));
+					$records = Row::count(db_fetch_cell_prepared("SELECT COUNT(*) FROM $table WHERE cluster_id = ?", [$clusterId], '', false, $this->connection));
 				} catch (DatabaseError) {
 					return false;
 				}
@@ -139,12 +150,12 @@ final class SnapshotRepository {
 			return db_execute_prepared('INSERT INTO plugin_hpcsched_section (cluster_id, section, state, error_class, attempted_at, records, observed_at, ingested_at, collect_interval)
 				VALUES (?, ?, ?, \'\', ?, ?, ?, ?, ?)
 				ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = \'\', attempted_at = VALUES(attempted_at), records = VALUES(records),
-					observed_at = VALUES(observed_at), ingested_at = VALUES(ingested_at), collect_interval = VALUES(collect_interval)', array_merge([$clusterId, $section->value, $outcome->state->value, $now, $records], $stamps), true, $this->connection) !== false;
+					observed_at = VALUES(observed_at), ingested_at = VALUES(ingested_at), collect_interval = VALUES(collect_interval)', array_merge([$clusterId, $section->value, $outcome->state->value, $now, $records], $stamps), false, $this->connection) !== false;
 		}
 
 		// The rows and their times stay as the last completed read left them.
 		return db_execute_prepared('INSERT INTO plugin_hpcsched_section (cluster_id, section, state, error_class, attempted_at) VALUES (?, ?, ?, ?, ?)
-			ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = VALUES(error_class), attempted_at = VALUES(attempted_at)', [$clusterId, $section->value, $outcome->state->value, $outcome->error->value ?? '', $now], true, $this->connection) !== false;
+			ON DUPLICATE KEY UPDATE state = VALUES(state), error_class = VALUES(error_class), attempted_at = VALUES(attempted_at)', [$clusterId, $section->value, $outcome->state->value, $outcome->error->value ?? '', $now], false, $this->connection) !== false;
 	}
 
 	/**
@@ -185,7 +196,7 @@ final class SnapshotRepository {
 	 * @param array{int, int, int}              $stamps
 	 */
 	private function write(int $clusterId, string $table, array $columns, array $rows, array $stamps): bool {
-		if (db_execute_prepared("DELETE FROM $table WHERE cluster_id = ?", [$clusterId], true, $this->connection) === false) {
+		if (db_execute_prepared("DELETE FROM $table WHERE cluster_id = ?", [$clusterId], false, $this->connection) === false) {
 			return false;
 		}
 
@@ -204,7 +215,7 @@ final class SnapshotRepository {
 				array_push($params, $clusterId, ...$values, ...$stamps);
 			}
 
-			if (db_execute_prepared($sql . implode(', ', array_fill(0, count($chunk), $row)) . $set, $params, true, $this->connection) === false || !$this->inTransaction()) {
+			if (db_execute_prepared($sql . implode(', ', array_fill(0, count($chunk), $row)) . $set, $params, false, $this->connection) === false || !$this->inTransaction()) {
 				return false;
 			}
 		}
@@ -213,11 +224,10 @@ final class SnapshotRepository {
 	}
 
 	/**
-	 * InnoDB ends a transaction on a deadlock, and Cacti then retries the
-	 * failed statement outside it, so the transaction is checked after every
-	 * statement and the run's writes are abandoned when it has ended.
+	 * InnoDB can end a transaction on a deadlock. Pass log=false in this
+	 * transaction so Cacti cannot retry a write after the locks are gone.
 	 */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
 	}
 }

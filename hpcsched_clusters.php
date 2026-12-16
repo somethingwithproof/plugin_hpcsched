@@ -92,7 +92,7 @@ switch ($hpcsched_action) {
 			exit;
 		}
 
-		$hpcsched_saved = $hpcsched_clusters->save($hpcsched_parsed) > 0;
+		$hpcsched_saved = $hpcsched_clusters->save($hpcsched_parsed, $hpcsched_access) > 0;
 		raise_message('hpcsched_saved', $hpcsched_saved ? __('The cluster was saved.', 'hpcsched') : __('The cluster was not saved: it was changed by someone else since the form was opened, or the write failed. Open it again and repeat the change.', 'hpcsched'), $hpcsched_saved ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_ERROR);
 		header('Location: hpcsched_clusters.php');
 		exit;

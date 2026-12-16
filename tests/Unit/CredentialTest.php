@@ -225,7 +225,10 @@ it('leaves no token text in the database statements or the log after a run (REQ-
 	$http    = new StubHttp(['/jobs/' => new HttpResponse($status, [], $body), '/nodes/' => new HttpResponse($status, [], $body), '/partitions/' => new HttpResponse($status, [], $body)]);
 	$clock   = new FixedClock(100000);
 
-	$GLOBALS['__hpcsched_db_rows'] = ['FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder' => [['c' => 1]]];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		'FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder' => [['c' => 1]],
+		'FROM plugin_hpcsched_cluster AS c' => [['updated_at' => 0]],
+	];
 
 	$run = (new Reader(new RunRepository(false, $clock), new SnapshotRepository(false), new Transports(Settings::fromRow(['hpcsched_token_dirs' => sys_get_temp_dir()]), new CommandRunner(), $http), $clock, 'test'))->run($cluster, 60);
 

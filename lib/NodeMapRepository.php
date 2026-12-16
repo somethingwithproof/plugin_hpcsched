@@ -22,6 +22,8 @@ namespace Somethingwithproof\Hpcsched;
 /**
  * Persistence and read queries for Slurm node-to-Cacti-host mappings
  * (plugin_hpcsched_node_map) and snapshot node/reservation reads.
+ *
+ * @phpstan-import-type ExpiredLink from NodeMappingPlan
  */
 final class NodeMapRepository {
 	/**
@@ -42,12 +44,14 @@ final class NodeMapRepository {
 		$out = [];
 
 		foreach (Row::rows(db_fetch_assoc_prepared("SELECT id, hostname, description FROM host WHERE deleted = '' ORDER BY id", [], true, $this->connection)) as $row) {
-			$id = Row::int($row, 'id', 0, 1);
+			$id       = Row::int($row, 'id', 0, 1);
+			$hostname = Row::string($row, 'hostname');
 
-			if ($id > 0) {
+			// DeviceProvisioner creates cluster graph placeholders, not compute nodes.
+			if ($id > 0 && !str_ends_with(NodeMatcher::norm($hostname), '.hpcsched.invalid')) {
 				$out[] = [
 					'id'          => $id,
-					'hostname'    => Row::string($row, 'hostname'),
+					'hostname'    => $hostname,
 					'description' => Row::string($row, 'description'),
 				];
 			}
@@ -131,6 +135,239 @@ final class NodeMapRepository {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Let the database compare node names using the mapping key's collation.
+	 * Only a byte-for-byte match can refer to the same scheduler identity.
+	 *
+	 * @return array<string, true>
+	 */
+	private function savedNameCollisions(int $clusterId): array {
+		$sql = 'SELECT n.name AS active_name FROM plugin_hpcsched_node_map AS m
+			INNER JOIN plugin_hpcsched_node AS n ON n.cluster_id = m.cluster_id AND n.name = m.node_name
+			WHERE m.cluster_id = ? AND CAST(n.name AS BINARY) <> CAST(m.node_name AS BINARY)';
+		$collisions = [];
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
+			$collisions[Row::string($row, 'active_name')] = true;
+		}
+
+		return $collisions;
+	}
+
+	/**
+	 * Include retained mappings even when their node no longer appears in
+	 * a snapshot. Serializable confirmation also locks gaps for new claims.
+	 *
+	 * @return array<int, list<int>> device ID to other cluster IDs
+	 */
+	private function otherClaims(int $clusterId): array {
+		$sql = 'SELECT DISTINCT host_id, cluster_id FROM plugin_hpcsched_node_map
+			WHERE host_id > 0 AND cluster_id <> ? ORDER BY host_id, cluster_id';
+		$claims = [];
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, [$clusterId], true, $this->connection)) as $row) {
+			$claims[Row::int($row, 'host_id')][] = Row::int($row, 'cluster_id');
+		}
+
+		return $claims;
+	}
+
+	/**
+	 * On confirmation, serializable reads hold the link, schedule and host
+	 * attachment through commit. An expired link alone cannot prove that
+	 * Maint's actual window has ended or that it still belongs to this node.
+	 *
+	 * @return ExpiredLink|null
+	 */
+	private function expiredLink(int $clusterId, string $name, int $mappedHost): ?array {
+		$links = Row::rows(db_fetch_assoc_prepared(
+			'SELECT node_name, host_id, schedule_id, start_time, end_time FROM plugin_hpcsched_maint_link
+				WHERE cluster_id = ? AND node_name = ?',
+			[$clusterId, $name], true, $this->connection,
+		));
+		if ($links === []) {
+			return null;
+		}
+
+		$link = $links[0];
+		$host = Row::int($link, 'host_id');
+		$id   = Row::int($link, 'schedule_id');
+		$from = Row::int($link, 'start_time');
+		$to   = Row::int($link, 'end_time');
+		if (count($links) !== 1 || ($link['node_name'] ?? null) !== $name || $host < 1 || $id < 1
+			|| ($mappedHost !== 0 && $mappedHost !== $host) || $from < 1 || $to <= $from || $to >= $this->clock->now()
+			|| !(new MaintRepository($this->connection, $this->clock))->maintTablesAvailable()) {
+			throw new \RuntimeException('The node still owns an active or unverified schedule. Review sync-maint before retiring its mapping.');
+		}
+
+		// The join must yield exactly one owner and one attachment of any
+		// type. Updates can change the reason without renaming the schedule.
+		$rows = Row::rows(db_fetch_assoc_prepared(
+			'SELECT s.name, s.enabled, s.mtype, s.minterval, s.stime, s.etime, h.type, h.host
+				FROM plugin_maint_schedules AS s
+				INNER JOIN plugin_maint_hosts AS h ON h.schedule = s.id
+				INNER JOIN plugin_hpcsched_maint_link AS l ON l.schedule_id = s.id
+				WHERE s.id = ? LIMIT 2',
+			[$id], true, $this->connection,
+		));
+		$row = $rows[0] ?? [];
+		// Match MaintRepository::createSchedule()'s byte limit only when
+		// the entire node identity survives. The reason may be truncated.
+		$prefix = "hpcsched:$clusterId:$name";
+		$names = [];
+		foreach (['drain', 'down', 'reservation'] as $reason) {
+			$names[] = substr("$prefix ($reason)", 0, 128);
+		}
+
+		$scheduleName = $row['name'] ?? null;
+		if (count($rows) !== 1 || ($row['enabled'] ?? null) !== 'on' || Row::int($row, 'mtype') !== 1
+			|| Row::int($row, 'minterval', -1) !== 0 || Row::int($row, 'type') !== 1 || Row::int($row, 'host') !== $host
+			|| Row::int($row, 'stime') !== $from || Row::int($row, 'etime') !== $to
+			|| strlen($prefix) > 128 || !in_array($scheduleName, $names, true)) {
+			throw new \RuntimeException('Cannot verify the expired Maint schedule and its ownership. Review it before retiring the mapping.');
+		}
+
+		return [
+			'schedule_id' => $id, 'schedule_name' => $scheduleName, 'host_id' => $host,
+			'start_time' => $from, 'end_time' => $to,
+		];
+	}
+
+	/**
+	 * Rebuild the preview on confirmation. Serializable reads keep the
+	 * cluster, nodes, device candidates and existing mappings stable until
+	 * commit, including new devices that would turn a match ambiguous.
+	 */
+	public function mapNodes(int $clusterId, int $pollerInterval, ?string $confirm = null, ?string $retire = null): NodeMappingPlan {
+		$isolation = $confirm === null ? 'REPEATABLE READ' : 'SERIALIZABLE';
+
+		if (!db_execute_prepared("SET TRANSACTION ISOLATION LEVEL $isolation", [], true, $this->connection)
+			|| !db_begin_transaction($this->connection)) {
+			throw new DatabaseError('Cannot start node mapping transaction.');
+		}
+
+		$committed = false;
+
+		try {
+			$cluster = (new ClusterRepository($this->connection, $this->clock))->get($clusterId);
+
+			if ($cluster === null || !$cluster->enabled()) {
+				throw new \RuntimeException('Cluster does not exist or is disabled.');
+			}
+
+			$sections  = $this->sections($clusterId);
+			$record    = $sections['nodes'] ?? null;
+			$nodes     = $this->clusterNodes($clusterId);
+			$evaluator = new FreshnessEvaluator($this->clock);
+
+			if ($record === null || $record->records !== count($nodes) || $record->observedAt <= $cluster->updatedAt
+				|| !ClusterValues::usable($cluster, $sections, Section::Nodes, $evaluator, $pollerInterval)) {
+				throw new \RuntimeException('A complete, current node snapshot is required.');
+			}
+
+			$saved = $this->mappings($clusterId);
+			$plan  = NodeMappingPlan::build(
+				$cluster, $nodes, $this->cactiHosts(), $saved,
+				$this->savedNameCollisions($clusterId), $this->otherClaims($clusterId),
+			);
+
+			if ($retire !== null) {
+				$target = $saved[$retire] ?? null;
+				if ($target === null || !(($target['source'] === 'cli' && $target['match_state'] === 'confirmed')
+					|| ($target['source'] === 'auto' && $target['match_state'] === 'unmatched' && $target['host_id'] === 0))) {
+					throw new \RuntimeException('Only CLI confirmations and empty automatic mappings can be retired.');
+				}
+
+				$plan = $plan->retirement($retire, $this->expiredLink($clusterId, $retire, $target['host_id']));
+			}
+
+			if (!$this->inTransaction()) {
+				throw new DatabaseError('Node mapping transaction ended during preview.');
+			}
+
+			if ($confirm === null) {
+				return $plan;
+			}
+
+			if (!hash_equals($plan->id, $confirm)) {
+				throw new \RuntimeException('The mapping plan changed or the hash is incorrect. Preview again.');
+			}
+
+			foreach ($plan->mappings as $row) {
+				if ($row['state'] === 'retire') {
+					if (isset($row['expired_link'])) {
+						// Leave Maint's schedule and attachment intact as history.
+						$link = $row['expired_link'];
+						$sql = 'DELETE FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ? AND host_id = ?
+							AND schedule_id = ? AND start_time = ? AND end_time = ?';
+						$params = [$clusterId, $row['node_name'], $link['host_id'], $link['schedule_id'], $link['start_time'], $link['end_time']];
+						if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+							throw new DatabaseError('Cannot retire the expired schedule link. Preview again.');
+						}
+					}
+
+					$target = $saved[$row['node_name']];
+					$sql = 'DELETE FROM plugin_hpcsched_node_map WHERE cluster_id = ? AND node_name = ? AND host_id = ?
+						AND source = ? AND match_state = ?';
+					$params = [$clusterId, $row['node_name'], $target['host_id'], $target['source'], $target['match_state']];
+
+					if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+						throw new DatabaseError('Cannot retire the mapping. Preview again.');
+					}
+
+					continue;
+				}
+
+				if ($row['state'] !== 'proposed') {
+					continue;
+				}
+
+				// Disable automatic retries: Cacti can retry a deadlocked
+				// statement outside the transaction that validated the plan.
+				$values = [$row['host_id'], 'confirmed', $row['tier'], 'cli', $this->clock->now()];
+				$key    = [$clusterId, $row['node_name']];
+
+				if (isset($saved[$row['node_name']])) {
+					$sql = "UPDATE plugin_hpcsched_node_map SET host_id = ?, match_state = ?, match_tier = ?, source = ?, updated_at = ?
+						WHERE cluster_id = ? AND node_name = ? AND source = 'auto' AND match_state <> 'confirmed'";
+					$params = array_merge($values, $key);
+				} else {
+					$sql = 'INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)';
+					$params = array_merge($key, $values);
+				}
+
+				if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+					throw new DatabaseError('Cannot save the node mappings. Preview again.');
+				}
+			}
+
+			// Cacti 1.2.31 checks the default connection even when passed a PDO.
+			$committed = $this->inTransaction()
+				&& ClusterValues::usable($cluster, $sections, Section::Nodes, new FreshnessEvaluator($this->clock), $pollerInterval)
+				&& ($this->connection === false ? db_commit_transaction() : $this->connection->commit());
+
+			if (!$committed) {
+				throw new DatabaseError('Cannot commit the node mappings. Preview again.');
+			}
+
+			return $plan;
+		} finally {
+			if (!$committed && $this->inTransaction()) {
+				db_rollback_transaction($this->connection);
+			}
+		}
+	}
+
+	/**
+	 * A deadlock can end a transaction during a read.
+	 *
+	 * @phpstan-impure
+	 */
+	private function inTransaction(): bool {
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
 	}
 
 	/**

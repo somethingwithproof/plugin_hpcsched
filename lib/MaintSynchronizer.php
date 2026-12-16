@@ -38,7 +38,7 @@ final class MaintSynchronizer {
 	 * @param ClusterRepository $clusters
 	 * @param NodeMapRepository $nodeMaps
 	 * @param MaintRepository $maint
-	 * @param NodeMatcher $matcher
+	 * @param NodeMatcher $matcher Retained for existing constructor callers. Only map-nodes proposes matches.
 	 * @param Clock $clock
 	 * @param int $drainHorizon
 	 * @param int $pollerInterval
@@ -47,11 +47,12 @@ final class MaintSynchronizer {
 		private readonly ClusterRepository $clusters,
 		private readonly NodeMapRepository $nodeMaps,
 		private readonly MaintRepository $maint,
-		private readonly NodeMatcher $matcher,
+		NodeMatcher $matcher,
 		private readonly Clock $clock,
 		private readonly int $drainHorizon = self::DEFAULT_DRAIN_HORIZON,
 		private readonly int $pollerInterval = 0,
 	) {
+		unset($matcher); // Keep named arguments compatible without inferring maintenance targets.
 	}
 
 	/**
@@ -73,7 +74,6 @@ final class MaintSynchronizer {
 			$warnings[] = 'Cacti Maint plugin tables (plugin_maint_schedules, plugin_maint_hosts) are not installed; apply will be refused.';
 		}
 
-		$hosts    = $this->nodeMaps->cactiHosts();
 		$clusters = $clusterId !== null
 			? array_values(array_filter([$this->clusters->get($clusterId)]))
 			: $this->clusters->all();
@@ -116,7 +116,6 @@ final class MaintSynchronizer {
 			}
 
 			$savedMaps    = $this->nodeMaps->mappings($cluster->id);
-			$autoMatches  = $this->matcher->match($nodes, $hosts);
 			$ownedLinks   = $this->maint->linksForCluster($cluster->id);
 
 			// Index active maintenance reservations by node name.
@@ -175,13 +174,29 @@ final class MaintSynchronizer {
 				);
 			}
 
-			$activeNodes  = [];
+			$confirmed = [];
+			$skipped   = [];
+
+			foreach ($savedMaps as $nodeName => $map) {
+				if ($map['match_state'] === NodeMatchState::Confirmed->value && $map['host_id'] > 0) {
+					$confirmed[$nodeName] = $map['host_id'];
+				}
+			}
+
 			$presentNodes = [];
 
 			foreach ($nodes as $node) {
 				$name                = $node['name'];
 				$presentNodes[$name] = true;
 				$desired             = $this->desiredWindow($node, $reservedNodes[$name] ?? null, $now);
+
+				if (!isset($confirmed[$name])) {
+					if ($desired !== null || isset($ownedLinks[$name])) {
+						$skipped[$name] = true;
+					}
+
+					continue;
+				}
 
 				if ($desired === null) {
 					// Node returned IDLE/ALLOC/MIXED and has no active MAINT reservation.
@@ -204,13 +219,7 @@ final class MaintSynchronizer {
 					continue;
 				}
 
-				$hostId = $this->resolveHostId($name, $savedMaps, $autoMatches);
-
-				if ($hostId < 1) {
-					continue;
-				}
-
-				$activeNodes[$name] = true;
+				$hostId = $confirmed[$name];
 
 				if (!isset($ownedLinks[$name])) {
 					$actions[] = new MaintAction(
@@ -255,9 +264,16 @@ final class MaintSynchronizer {
 				}
 			}
 
-			// Clean up links for nodes that disappeared from the snapshot or were unmapped.
+			// Without confirmation the existing end time stands, even if
+			// the node disappeared or the device was unmapped.
 			foreach ($ownedLinks as $name => $link) {
-				if (!isset($activeNodes[$name]) && !isset($presentNodes[$name])) {
+				if (!isset($confirmed[$name])) {
+					$skipped[$name] = true;
+
+					continue;
+				}
+
+				if (!isset($presentNodes[$name])) {
 					$actions[] = new MaintAction(
 						operation: 'remove',
 						clusterId: $cluster->id,
@@ -271,6 +287,14 @@ final class MaintSynchronizer {
 						scheduleId: $link['schedule_id'],
 					);
 				}
+			}
+
+			if ($skipped !== []) {
+				$warnings[] = sprintf(
+					'Skipped %d nodes without confirmed mappings. Existing schedules will expire. '
+					. 'Review map-nodes --cluster=%d before the next sync.',
+					count($skipped), $cluster->id,
+				);
 			}
 		}
 
@@ -317,24 +341,6 @@ final class MaintSynchronizer {
 		}
 
 		return ['applied' => $applied, 'errors' => $errors, 'plan' => $plan];
-	}
-
-	/**
-	 * @param array<string, array{host_id: int, match_state: string, match_tier: int, source: string}> $savedMaps
-	 * @param array<string, NodeMatch>                                                                 $autoMatches
-	 */
-	private function resolveHostId(string $nodeName, array $savedMaps, array $autoMatches): int {
-		if (isset($savedMaps[$nodeName]) && $savedMaps[$nodeName]['host_id'] > 0 && in_array($savedMaps[$nodeName]['match_state'], [NodeMatchState::Confirmed->value, NodeMatchState::Proposed->value], true)) {
-			return $savedMaps[$nodeName]['host_id'];
-		}
-
-		$match = $autoMatches[$nodeName] ?? null;
-
-		if ($match !== null && $match->state === NodeMatchState::Proposed && $match->hostId !== null) {
-			return $match->hostId;
-		}
-
-		return 0;
 	}
 
 	/**

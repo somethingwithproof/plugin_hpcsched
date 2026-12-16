@@ -131,6 +131,30 @@ switch ($action) {
 		db_execute("INSERT INTO plugin_hpcsched_cluster (name, poller_id, admin_state, transport, collect_interval) VALUES ('seed', 1, 'enabled', 'commands', 60)");
 
 		break;
+	case 'retarget_cluster':
+		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
+		hpcsched_boot();
+		$clock = new \Somethingwithproof\Hpcsched\FixedClock(1800000000);
+		$repo  = new \Somethingwithproof\Hpcsched\ClusterRepository(false, $clock);
+		$maps  = new \Somethingwithproof\Hpcsched\NodeMapRepository(false, $clock);
+		$id    = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'seed'");
+		db_execute_prepared("INSERT INTO plugin_hpcsched_node_map (cluster_id, node_name, host_id, match_state, match_tier, source)
+			VALUES (?, 'n01', 11, 'confirmed', 1, 'cli'), (?, 'n02', 12, 'confirmed', 2, 'manual'),
+				(?, 'n03', 13, 'confirmed', 3, 'cli')", array($id, $id, $id));
+		$form = array('name' => 'renamed', 'poller_id' => '1', 'transport' => 'commands', 'collect_interval' => '120');
+		$parse = function (array $fields) use ($repo, $id) {
+			return \Somethingwithproof\Hpcsched\ClusterInput::parse($fields, $repo->get($id), array(1 => 'Main'), hpcsched_settings());
+		};
+
+		$result = array('before' => $maps->mappings($id));
+		$result['edited'] = $repo->save($parse($form + array('updated_at' => '0'))) === $id;
+		$form['slurm_conf'] = '/etc/other/slurm.conf';
+		$result['stale'] = $repo->save($parse($form + array('updated_at' => '0'))) === 0;
+		$result['unchanged'] = $maps->mappings($id);
+		$result['retargeted'] = $repo->save($parse($form + array('updated_at' => (string) $repo->get($id)->updatedAt))) === $id;
+		$result['after'] = $maps->mappings($id);
+
+		break;
 	case 'reader_flow':
 		include($config['base_path'] . '/plugins/hpcsched/tests/bin/reader-flow.php');
 
