@@ -235,3 +235,95 @@ it('can retire an empty automatic placeholder left by a controller change', func
 	$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_hpcsched_node_map'));
 	expect(array_column($writes, 'params'))->toBe([[1, 'absent', 0, 'auto', 'unmatched']]);
 });
+
+describe('retirement with a retained maintenance window', function () {
+	beforeEach(function () {
+		$rows = &$GLOBALS['__hpcsched_db_rows'];
+		$rows['FROM plugin_hpcsched_node '][3] = ['name' => 'ABSENT', 'hostname' => 'other'];
+		$rows['SELECT n.name AS active_name'] = [['active_name' => 'ABSENT']];
+		$rows['FROM plugin_hpcsched_node_map'][0] = [
+			'node_name' => 'absent', 'host_id' => 0, 'match_state' => 'unmatched', 'source' => 'auto',
+		];
+		$rows['FROM plugin_hpcsched_maint_link'] = [[
+			'host_id' => 13, 'node_name' => 'absent', 'schedule_id' => 502, 'start_time' => 98000, 'end_time' => 99000,
+		]];
+		$rows['information_schema.TABLES'] = [['c' => 2]];
+		$rows['FROM plugin_maint_schedules'] = [[
+			'name' => 'hpcsched:1:absent (drain)', 'enabled' => 'on', 'mtype' => 1, 'minterval' => 0,
+			'stime' => 98000, 'etime' => 99000, 'type' => 1, 'host' => 13,
+		]];
+	});
+
+	it('retires only the reviewed expired link and the absent placeholder after a case-only rename', function () {
+		$ordinary = $this->repo->mapNodes(1, 60);
+		$plan = $this->repo->mapNodes(1, 60, null, 'absent');
+		expect($ordinary->mappings[3]['state'])->toBe('conflict')
+			->and($plan->mappings[0]['expired_link'])->toBe([
+				'schedule_id' => 502, 'schedule_name' => 'hpcsched:1:absent (drain)', 'host_id' => 13,
+				'start_time' => 98000, 'end_time' => 99000,
+			]);
+		expect(fn () => $this->repo->mapNodes(1, 60, $ordinary->id, 'absent'))->toThrow(RuntimeException::class);
+		$this->repo->mapNodes(1, 60, $plan->id, 'absent');
+		$writes = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'plugin_'));
+		expect(array_column($writes, 'params'))->toBe([[1, 'absent', 13, 502, 98000, 99000], [1, 'absent', 0, 'auto', 'unmatched']])
+			->and(implode('', array_column($writes, 'sql')))->toContain('DELETE FROM plugin_hpcsched_maint_link')
+			->not->toContain('plugin_maint_')
+			->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toContain('COMMIT');
+	});
+
+	it('accepts only a complete node identity when Maint truncates the multibyte schedule name', function (string $name) {
+		$rows = &$GLOBALS['__hpcsched_db_rows'];
+		$rows['FROM plugin_hpcsched_node_map'][0]['node_name'] = $name;
+		$rows['FROM plugin_hpcsched_maint_link'][0]['node_name'] = $name;
+		$rows['FROM plugin_maint_schedules'][0]['name'] = substr("hpcsched:1:$name (drain)", 0, 128);
+		if (strlen("hpcsched:1:$name") > 128) {
+			expect(fn () => $this->repo->mapNodes(1, 60, null, $name))->toThrow(RuntimeException::class);
+
+			return;
+		}
+
+		$plan = $this->repo->mapNodes(1, 60, null, $name);
+		expect($plan->mappings[0]['expired_link']['schedule_name'])->toBe("hpcsched:1:$name (dra");
+	})->with([str_repeat('é', 56), 'n' . str_repeat('é', 63)]);
+
+	it('preserves active, changed and unverified ownership', function (string $case) {
+		$rows = &$GLOBALS['__hpcsched_db_rows'];
+		$link = &$rows['FROM plugin_hpcsched_maint_link'][0];
+		$maint = &$rows['FROM plugin_maint_schedules'];
+		$plan = $this->repo->mapNodes(1, 60, null, 'absent');
+
+		match ($case) {
+			'active' => $maint[0]['etime'] = $link['end_time'] = 100001,
+			'unknown' => $maint[0]['stime'] = $link['start_time'] = 0,
+			'renamed' => $maint[0]['name'] = 'admin',
+			'recurring' => $maint[0]['minterval'] = 1,
+			'extended' => $maint[0]['etime'] = 100200,
+			'other device' => $maint[0]['host'] = 14,
+			'other owner or attachment' => $maint[] = $maint[0],
+			'other spelling' => $link['node_name'] = 'ABSENT',
+			'uninstalled' => $rows['information_schema.TABLES'] = [],
+			'missing' => $maint = [],
+			'replaced' => $link['schedule_id'] = 503,
+			'relabelled' => $maint[0]['name'] = 'hpcsched:1:absent (down)',
+		};
+
+		if (!in_array($case, ['replaced', 'relabelled'], true)) {
+			expect(fn () => $this->repo->mapNodes(1, 60, null, 'absent'))->toThrow(RuntimeException::class);
+		}
+		expect(fn () => $this->repo->mapNodes(1, 60, $plan->id, 'absent'))->toThrow(RuntimeException::class);
+		expect(implode('', array_column($GLOBALS['__hpcsched_db_exec'], 'sql')))->not->toContain('DELETE', 'COMMIT');
+	})->with(['active', 'unknown', 'renamed', 'recurring', 'extended', 'other device', 'other owner or attachment',
+		'other spelling', 'uninstalled', 'missing', 'replaced', 'relabelled']);
+
+	it('rolls back link retirement if deleting the mapping fails', function () {
+		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][0] = [
+			'node_name' => 'absent', 'host_id' => 13, 'match_state' => 'confirmed', 'source' => 'cli',
+		];
+		$plan = $this->repo->mapNodes(1, 60, null, 'absent');
+		$GLOBALS['__hpcsched_db_exec'] = [];
+		$GLOBALS['__hpcsched_db_fail'] = ['DELETE FROM plugin_hpcsched_node_map'];
+		expect(fn () => $this->repo->mapNodes(1, 60, $plan->id, 'absent'))->toThrow(DatabaseError::class);
+		expect(implode('', array_column($GLOBALS['__hpcsched_db_exec'], 'sql')))->toContain('DELETE FROM plugin_hpcsched_maint_link', 'ROLLBACK')
+			->not->toContain('COMMIT');
+	});
+});

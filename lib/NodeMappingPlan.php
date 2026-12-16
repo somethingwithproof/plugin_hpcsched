@@ -22,10 +22,12 @@ namespace Somethingwithproof\Hpcsched;
 /**
  * Only fresh, unambiguous proposals can be confirmed. Existing mappings
  * reserve their devices even when their scheduler node is absent.
+ *
+ * @phpstan-type ExpiredLink array{schedule_id: int, schedule_name: string, host_id: int, start_time: int, end_time: int}
  */
 final readonly class NodeMappingPlan {
 	/**
-	 * @param list<array{node_name: string, hostname: string, address: string, state: string, host_id: ?int, device_hostname: string, description: string, tier: ?int, claimed_by_clusters: list<int>}> $mappings
+	 * @param list<array{node_name: string, hostname: string, address: string, state: string, host_id: ?int, device_hostname: string, description: string, tier: ?int, claimed_by_clusters: list<int>, expired_link?: ExpiredLink}> $mappings
 	 */
 	private function __construct(public string $id, public array $mappings) {
 	}
@@ -106,13 +108,23 @@ final readonly class NodeMappingPlan {
 		return new self(substr(hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)), 0, 16), $rows);
 	}
 
-	/** Retirement never confirms unrelated proposals or transfers a grant. */
-	public function retirement(string $name): self {
+	/**
+	 * Retirement never confirms unrelated proposals or transfers a grant.
+	 *
+	 * @param ExpiredLink|null $expiredLink
+	 */
+	public function retirement(string $name, ?array $expiredLink = null): self {
 		foreach ($this->mappings as $row) {
 			if ($row['node_name'] === $name && $row['state'] === 'absent') {
 				$row['state'] = 'retire';
 
-				return new self(substr(hash('sha256', 'retire:' . $this->id . ':' . $name), 0, 16), [$row]);
+				$input = 'retire:' . $this->id . ':' . $name;
+				if ($expiredLink !== null) {
+					$row['expired_link'] = $expiredLink;
+					$input = json_encode([$input, $expiredLink], JSON_THROW_ON_ERROR);
+				}
+
+				return new self(substr(hash('sha256', $input), 0, 16), [$row]);
 			}
 		}
 

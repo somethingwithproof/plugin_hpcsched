@@ -125,8 +125,8 @@ final class Reader {
 		$step        = $rateLimited ? min($previous->backoffStep + 1, 10) : 0;
 		$backoff     = $rateLimited ? $now + min(self::BACKOFF_MAX, $interval * (2 ** ($step - 1))) : 0;
 
-		if (!$this->snapshots->apply($cluster->id, $this->holder, $now, $interval, $snapshot)) {
-			Log::warning(sprintf('Cluster %d: snapshot discarded because the reader lease was lost or the write failed', $cluster->id));
+		if (!$this->snapshots->apply($cluster->id, $this->holder, $now, $interval, $snapshot, $cluster->updatedAt)) {
+			Log::warning(sprintf('Cluster %d: snapshot discarded because the configuration changed, the reader lease was lost or the write failed', $cluster->id));
 
 			$outcome = RunOutcome::Failed;
 			$errors  = array_merge([ErrorClass::Failed], $errors);

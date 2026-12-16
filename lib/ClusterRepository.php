@@ -136,9 +136,10 @@ final class ClusterRepository {
 	/**
 	 * Insert a new cluster, or update one only if nobody saved it since the
 	 * form was loaded ($input->updatedAt). Returns the id, or 0 when the
-	 * update lost that race or the write failed.
+	 * update lost that race, a device is outside the editor's scope, or
+	 * the write failed. Trusted configuration imports have no web user.
 	 */
-	public function save(ClusterInput $input): int {
+	public function save(ClusterInput $input, ?DeviceAccess $access = null): int {
 		$now    = $this->clock->now();
 		$values = [
 			$input->name, $input->pollerId, $input->adminState->value, $input->transport->value, $input->interval,
@@ -158,23 +159,64 @@ final class ClusterRepository {
 		$rest = $input->transport === Transport::Rest;
 		$path = $rest ? 'rest_url' : 'slurm_conf';
 		$identity = [$input->pollerId, $input->transport->value, $rest ? $input->restUrl : $input->slurmConf];
-		$ok = db_execute_prepared(
-			"UPDATE plugin_hpcsched_cluster AS c
-			LEFT JOIN plugin_hpcsched_node_map AS m ON m.cluster_id = c.id
+		$join = "LEFT JOIN plugin_hpcsched_node_map AS m ON m.cluster_id = c.id
 				AND m.source = 'cli' AND m.match_state = 'confirmed'
-				AND (c.poller_id <> ? OR c.transport <> ? OR CAST(c.$path AS BINARY) <> CAST(? AS BINARY))
+				AND (c.poller_id <> ? OR c.transport <> ? OR CAST(c.$path AS BINARY) <> CAST(? AS BINARY))";
+		$sql = "UPDATE plugin_hpcsched_cluster AS c $join
 			SET c.name = ?, c.poller_id = ?, c.admin_state = ?, c.transport = ?, c.collect_interval = ?,
 				c.slurm_conf = ?, c.rest_url = ?, c.rest_user = ?, c.token_file = ?,
 				c.collect_reservations = ?, c.collect_shares = ?, c.updated_at = GREATEST(c.updated_at + 1, ?),
 				m.host_id = 0, m.match_tier = 0, m.match_state = 'unmatched', m.source = 'auto', m.updated_at = ?
-			WHERE c.id = ? AND c.updated_at = ?",
-			array_merge($identity, $values, [$now, $now, $input->id, $input->updatedAt]),
-			false,
-			$this->connection,
-		);
+			WHERE c.id = ? AND c.updated_at = ?";
+		$params = array_merge($identity, $values, [$now, $now, $input->id, $input->updatedAt]);
 
-		// One cluster row plus any invalidated confirmations.
-		return $ok && db_affected_rows($this->connection) > 0 ? $input->id : 0;
+		if ($access === null) {
+			return db_execute_prepared($sql, $params, false, $this->connection)
+				&& db_affected_rows($this->connection) > 0 ? $input->id : 0;
+		}
+
+		// Hold the cluster and the exact approvals that the edit would
+		// withdraw until commit. A normal edit joins no compute devices.
+		if (!db_begin_transaction($this->connection)) {
+			return 0;
+		}
+
+		$committed = false;
+		try {
+			$rows = Row::rows(db_fetch_assoc_prepared(
+				"SELECT m.host_id AS mapped_host_id FROM plugin_hpcsched_cluster AS c $join
+				WHERE c.id = ? AND c.updated_at = ? FOR UPDATE",
+				array_merge($identity, [$input->id, $input->updatedAt]), false, $this->connection,
+			));
+
+			foreach ($rows as $row) {
+				if (!array_key_exists('mapped_host_id', $row)
+					|| ($row['mapped_host_id'] !== null && !$access->device(Row::int($row, 'mapped_host_id')))) {
+					return 0;
+				}
+			}
+
+			if ($rows === [] || !$this->inTransaction()
+				|| !db_execute_prepared($sql, $params, false, $this->connection)
+				|| db_affected_rows($this->connection) < 1) {
+				return 0;
+			}
+
+			$committed = $this->connection === false ? db_commit_transaction() : $this->connection->commit();
+
+			return $committed ? $input->id : 0;
+		} catch (DatabaseError) {
+			return 0;
+		} finally {
+			if (!$committed && $this->inTransaction()) {
+				db_rollback_transaction($this->connection);
+			}
+		}
+	}
+
+	/** @phpstan-impure */
+	private function inTransaction(): bool {
+		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
 	}
 
 	/**

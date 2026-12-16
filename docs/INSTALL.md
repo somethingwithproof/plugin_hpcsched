@@ -179,9 +179,9 @@ A missing node retains its mapping. If a new name conflicts with the old
 one, verify the rename in Slurm and Cacti, including capitalization. For a
 mapping confirmed with this CLI or an empty automatic mapping left by a
 controller change, preview retirement of the absent name. If it still
-owns a schedule, review and apply the normal maintenance plan before
-changing controllers. Retirement refuses any remaining schedule link. Do
-not retire a name during a temporary collection outage.
+owns a live window, wait for expiry. Retirement stops if the plugin
+cannot verify the schedule and device. Do not retire a name during a
+temporary collection outage.
 
 ```sh
 php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --format=json
@@ -189,16 +189,21 @@ php plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=1 --retire=n01 --confi
 ```
 
 Replace `n01` with the exact old spelling. Check the device ID (empty
-for a cleared mapping) and use the retirement preview’s own `plan_id`.
-This removes only the reviewed
-mapping. It leaves the Cacti device in place. Preview and confirm the
-replacement name separately.
+for a cleared mapping). If the preview shows `expired_link`, compare its
+schedule name and ID, device ID and start and end times with Maint. Use the
+retirement preview’s own `plan_id` only if they match. Retirement removes
+the mapping and releases any reviewed expired ownership link. It leaves
+the Cacti device, Maint schedule and attachment intact. Preview and
+confirm the replacement name separately.
 
 Changing the poller, transport, active Slurm configuration path or REST
 URL through the primary cluster editor or configuration import requires
-fresh collection and review of CLI mappings. An endpoint change behind
-an unchanged path or URL is invisible to the plugin. Pause scheduled
-applies before making that change and check every device again.
+fresh collection and review of CLI mappings. The web editor requires
+access to every device whose CLI confirmation would be cleared. A
+collection using the old configuration cannot publish after the change.
+The plugin cannot detect an endpoint change behind an unchanged path
+or URL. Pause scheduled applies before making that change and check
+every device again.
 
 ## Preview and renew maintenance
 

@@ -159,6 +159,9 @@ if ($hpcsched_cmd === 'map-nodes') {
 		), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL);
 	} else {
 		foreach ($plan->mappings as $row) {
+			if (isset($row['expired_link'])) {
+				fwrite(STDOUT, 'Release expired ownership only, leaving the Maint schedule unchanged. expired_link=' . json_encode($row['expired_link']) . PHP_EOL);
+			}
 			fwrite(STDOUT, sprintf('%s node=%s hostname=%s address=%s device=%s device_hostname=%s description=%s tier=%s claimed_by_clusters=%s' . PHP_EOL,
 				$row['state'], json_encode($row['node_name']), json_encode($row['hostname']), json_encode($row['address']),
 				$row['host_id'] ?? '-', json_encode($row['device_hostname']), json_encode($row['description']), $row['tier'] ?? '-', json_encode($row['claimed_by_clusters'])));
@@ -166,7 +169,7 @@ if ($hpcsched_cmd === 'map-nodes') {
 
 		if ($retire !== null) {
 			fwrite(STDOUT, ($confirm === null
-				? 'To retire this mapping only, repeat the same command with --confirm=' . $plan->id
+				? 'To confirm this retirement, repeat the same command with --confirm=' . $plan->id
 				: 'Retired the mapping. Preview again before confirming a replacement.') . PHP_EOL);
 		} elseif ($confirm === null) {
 			fwrite(STDOUT, sprintf('Cluster %d, plan %s: %d proposed mappings.', $clusterId, $plan->id, $count) . PHP_EOL);

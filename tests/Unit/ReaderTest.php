@@ -33,7 +33,9 @@ use Somethingwithproof\Hpcsched\Reader;
 use Somethingwithproof\Hpcsched\RunOutcome;
 use Somethingwithproof\Hpcsched\RunRepository;
 use Somethingwithproof\Hpcsched\Scheduler;
+use Somethingwithproof\Hpcsched\SectionOutcome;
 use Somethingwithproof\Hpcsched\Settings;
+use Somethingwithproof\Hpcsched\Snapshot;
 use Somethingwithproof\Hpcsched\SnapshotRepository;
 use Somethingwithproof\Hpcsched\Tests\Scratch;
 use Somethingwithproof\Hpcsched\Tests\StubHttp;
@@ -46,12 +48,16 @@ use Somethingwithproof\Hpcsched\Transports;
  */
 
 const HPCSCHED_LEASE = 'FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder';
+const HPCSCHED_PUBLICATION = 'FROM plugin_hpcsched_cluster AS c';
 
 beforeEach(function () {
 	$this->scratch = new Scratch();
 	$GLOBALS['__hpcsched_log']     = [];
 	$GLOBALS['__hpcsched_db_exec'] = [];
-	$GLOBALS['__hpcsched_db_rows'] = [HPCSCHED_LEASE => [['c' => 1]]];
+	$GLOBALS['__hpcsched_db_rows'] = [
+		HPCSCHED_LEASE => [['c' => 1]],
+		HPCSCHED_PUBLICATION => [['updated_at' => 0]],
+	];
 	$GLOBALS['__hpcsched_in_tx']   = [];
 });
 
@@ -134,6 +140,42 @@ it('writes a whole snapshot in one transaction and records the run', function ()
 				->and(array_slice($statement['params'], -3))->toBe([100000, 100000, 60]);
 		}
 	}
+});
+
+it('rejects results from a delayed reader after the controller was edited', function () {
+	$clock   = new FixedClock(100000);
+	$cluster = new Cluster(1, 'old', 1, AdminState::Enabled, Transport::Rest, 60, restUrl: 'https://old.example.org',
+		tokenFile: $this->scratch->file('token', 'opaque', 0600), updatedAt: 99990);
+	// A save in the same second advances updated_at by one. The old
+	// controller's collection starts later than both revisions.
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_PUBLICATION] = [['updated_at' => '99991']];
+	$run = hpcsched_reader_for(hpcsched_fixture_responses(), $clock)->run($cluster, 60);
+
+	expect($run->calls)->toBe(4)
+		->and($run->outcome)->toBe(RunOutcome::Failed)
+		->and($run->lastSuccess)->toBe(0)
+		->and(hpcsched_sql())->toContain('ROLLBACK')
+		->and(implode(' ', hpcsched_sql()))->not->toContain('COMMIT', 'DELETE FROM', 'plugin_hpcsched_section');
+});
+
+it('does not mistake a missing publication lock for the initial revision', function () {
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_PUBLICATION] = [];
+	$run = hpcsched_reader_for(hpcsched_fixture_responses(), new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
+
+	expect($run->outcome)->toBe(RunOutcome::Failed)
+		->and(hpcsched_sql())->toContain('ROLLBACK')
+		->and(implode(' ', hpcsched_sql()))->not->toContain('COMMIT', 'DELETE FROM');
+});
+
+it('requires direct publishers to supply a nonzero cluster revision', function () {
+	$repo = new SnapshotRepository(false);
+	$snapshot = new Snapshot(99999, 100000, 'slurm', Transport::Commands, '', '', ['nodes' => SectionOutcome::completed(0)]);
+
+	expect($repo->apply(1, 'test', 100000, 60, $snapshot))->toBeTrue();
+
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_PUBLICATION] = [['updated_at' => 99950]];
+	expect($repo->apply(1, 'test', 100000, 60, $snapshot))->toBeFalse()
+		->and($repo->apply(1, 'test', 100000, 60, $snapshot, 99950))->toBeTrue();
 });
 
 it('records the persisted node and reservation counts after duplicate names collapse', function () {
@@ -242,7 +284,6 @@ it('backs off after a rate limit, doubling up to ten minutes', function () {
 it('refuses a slurmrestd host that is not on the host list and contacts nobody', function () {
 	$http    = new StubHttp(hpcsched_fixture_responses());
 	$clock   = new FixedClock(100000);
-	$GLOBALS['__hpcsched_db_rows'] = ['FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder' => [['c' => 1]]];
 	$settings = Settings::fromRow(['hpcsched_token_dirs' => sys_get_temp_dir(), 'hpcsched_rest_hosts' => 'other.example.org']);
 	$run      = (new Reader(new RunRepository(false, $clock), new SnapshotRepository(false), new Transports($settings, new CommandRunner(), $http), $clock, 'test'))->run(hpcsched_rest_cluster($this->scratch), 60);
 
@@ -334,6 +375,7 @@ it('collects a 10,000 node, 100,000 job snapshot within the time budget (REQ-REA
 describe('discovered parser and conditional reads (REQ-REST-002, REQ-REST-005)', function () {
 	it('reads nodes unconditionally after the REST endpoint changes', function (int $editedAt) {
 		$clock = new FixedClock(100000);
+		$GLOBALS['__hpcsched_db_rows'][HPCSCHED_PUBLICATION] = [['updated_at' => (string) $editedAt]];
 		$GLOBALS['__hpcsched_db_rows']['SELECT * FROM plugin_hpcsched_run WHERE cluster_id'] = [['cluster_id' => 1, 'outcome' => 'completed', 'transport' => 'rest', 'data_parser' => 'v0.0.45', 'slurm_release' => '26.05.3']];
 		$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_section WHERE cluster_id'] = [
 			['cluster_id' => 1, 'section' => 'nodes', 'state' => 'completed', 'observed_at' => 99940, 'ingested_at' => 99970, 'records' => 8, 'collect_interval' => 60],

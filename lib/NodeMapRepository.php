@@ -22,6 +22,8 @@ namespace Somethingwithproof\Hpcsched;
 /**
  * Persistence and read queries for Slurm node-to-Cacti-host mappings
  * (plugin_hpcsched_node_map) and snapshot node/reservation reads.
+ *
+ * @phpstan-import-type ExpiredLink from NodeMappingPlan
  */
 final class NodeMapRepository {
 	/**
@@ -173,6 +175,67 @@ final class NodeMapRepository {
 	}
 
 	/**
+	 * On confirmation, serializable reads hold the link, schedule and host
+	 * attachment through commit. An expired link alone cannot prove that
+	 * Maint's actual window has ended or that it still belongs to this node.
+	 *
+	 * @return ExpiredLink|null
+	 */
+	private function expiredLink(int $clusterId, string $name, int $mappedHost): ?array {
+		$links = Row::rows(db_fetch_assoc_prepared(
+			'SELECT node_name, host_id, schedule_id, start_time, end_time FROM plugin_hpcsched_maint_link
+				WHERE cluster_id = ? AND node_name = ?',
+			[$clusterId, $name], true, $this->connection,
+		));
+		if ($links === []) {
+			return null;
+		}
+
+		$link = $links[0];
+		$host = Row::int($link, 'host_id');
+		$id   = Row::int($link, 'schedule_id');
+		$from = Row::int($link, 'start_time');
+		$to   = Row::int($link, 'end_time');
+		if (count($links) !== 1 || ($link['node_name'] ?? null) !== $name || $host < 1 || $id < 1
+			|| ($mappedHost !== 0 && $mappedHost !== $host) || $from < 1 || $to <= $from || $to >= $this->clock->now()
+			|| !(new MaintRepository($this->connection, $this->clock))->maintTablesAvailable()) {
+			throw new \RuntimeException('The node still owns an active or unverified schedule. Review sync-maint before retiring its mapping.');
+		}
+
+		// The join must yield exactly one owner and one attachment of any
+		// type. Updates can change the reason without renaming the schedule.
+		$rows = Row::rows(db_fetch_assoc_prepared(
+			'SELECT s.name, s.enabled, s.mtype, s.minterval, s.stime, s.etime, h.type, h.host
+				FROM plugin_maint_schedules AS s
+				INNER JOIN plugin_maint_hosts AS h ON h.schedule = s.id
+				INNER JOIN plugin_hpcsched_maint_link AS l ON l.schedule_id = s.id
+				WHERE s.id = ? LIMIT 2',
+			[$id], true, $this->connection,
+		));
+		$row = $rows[0] ?? [];
+		// Match MaintRepository::createSchedule()'s byte limit only when
+		// the entire node identity survives. The reason may be truncated.
+		$prefix = "hpcsched:$clusterId:$name";
+		$names = [];
+		foreach (['drain', 'down', 'reservation'] as $reason) {
+			$names[] = substr("$prefix ($reason)", 0, 128);
+		}
+
+		$scheduleName = $row['name'] ?? null;
+		if (count($rows) !== 1 || ($row['enabled'] ?? null) !== 'on' || Row::int($row, 'mtype') !== 1
+			|| Row::int($row, 'minterval', -1) !== 0 || Row::int($row, 'type') !== 1 || Row::int($row, 'host') !== $host
+			|| Row::int($row, 'stime') !== $from || Row::int($row, 'etime') !== $to
+			|| strlen($prefix) > 128 || !in_array($scheduleName, $names, true)) {
+			throw new \RuntimeException('Cannot verify the expired Maint schedule and its ownership. Review it before retiring the mapping.');
+		}
+
+		return [
+			'schedule_id' => $id, 'schedule_name' => $scheduleName, 'host_id' => $host,
+			'start_time' => $from, 'end_time' => $to,
+		];
+	}
+
+	/**
 	 * Rebuild the preview on confirmation. Serializable reads keep the
 	 * cluster, nodes, device candidates and existing mappings stable until
 	 * commit, including new devices that would turn a match ambiguous.
@@ -211,21 +274,13 @@ final class NodeMapRepository {
 			);
 
 			if ($retire !== null) {
-				$plan = $plan->retirement($retire);
-
 				$target = $saved[$retire] ?? null;
 				if ($target === null || !(($target['source'] === 'cli' && $target['match_state'] === 'confirmed')
 					|| ($target['source'] === 'auto' && $target['match_state'] === 'unmatched' && $target['host_id'] === 0))) {
 					throw new \RuntimeException('Only CLI confirmations and empty automatic mappings can be retired.');
 				}
 
-				// A serializable confirmation holds the link range through commit.
-				if (Row::count(db_fetch_cell_prepared(
-					'SELECT COUNT(*) FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ?',
-					[$clusterId, $retire], '', true, $this->connection,
-				)) !== 0) {
-					throw new \RuntimeException('The node still owns a schedule. Review sync-maint before retiring its mapping.');
-				}
+				$plan = $plan->retirement($retire, $this->expiredLink($clusterId, $retire, $target['host_id']));
 			}
 
 			if (!$this->inTransaction()) {
@@ -242,6 +297,17 @@ final class NodeMapRepository {
 
 			foreach ($plan->mappings as $row) {
 				if ($row['state'] === 'retire') {
+					if (isset($row['expired_link'])) {
+						// Leave Maint's schedule and attachment intact as history.
+						$link = $row['expired_link'];
+						$sql = 'DELETE FROM plugin_hpcsched_maint_link WHERE cluster_id = ? AND node_name = ? AND host_id = ?
+							AND schedule_id = ? AND start_time = ? AND end_time = ?';
+						$params = [$clusterId, $row['node_name'], $link['host_id'], $link['schedule_id'], $link['start_time'], $link['end_time']];
+						if (!db_execute_prepared($sql, $params, false, $this->connection) || db_affected_rows($this->connection) !== 1) {
+							throw new DatabaseError('Cannot retire the expired schedule link. Preview again.');
+						}
+					}
+
 					$target = $saved[$row['node_name']];
 					$sql = 'DELETE FROM plugin_hpcsched_node_map WHERE cluster_id = ? AND node_name = ? AND host_id = ?
 						AND source = ? AND match_state = ?';
