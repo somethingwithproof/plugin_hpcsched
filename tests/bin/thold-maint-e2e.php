@@ -166,4 +166,130 @@ db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingeste
 alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === 1);
 alert_expect($noticeCount($ageThreshold, $notifyRestore) === 1, 'Thold recovers when fixture collection resumes');
 
+// REQ-MAINT-012/013/015. The poller test above uses a cluster device.
+// After its last poll, exercise sync-maint on three actual compute hosts.
+use Somethingwithproof\Hpcsched as Hpc;
+
+require_once($config['base_path'] . '/plugins/hpcsched/setup.php');
+require_once($config['base_path'] . '/plugins/maint/functions.php');
+hpcsched_boot();
+
+function alert_insert(string $sql, array $params): int {
+	if (!db_execute_prepared($sql, $params) || ($id = (int) db_fetch_insert_id()) < 1) {
+		throw new RuntimeException('Could not create a maintenance test record.');
+	}
+
+	return $id;
+}
+
+function alert_check_node(int $host, bool $suppressed): void {
+	global $noticeCount, $notifyAlert;
+
+	$id = alert_insert("INSERT INTO thold_data
+		(host_id, name_cache, name, data_source_name, thold_hi, lastread, thold_fail_trigger, thold_type, thold_enabled)
+		VALUES (?, 'load', 'load', 'load', 100, 120, 1, 0, 'on')", [$host]);
+	try {
+		$threshold = db_fetch_row_prepared('SELECT * FROM thold_data WHERE id = ?', [$id]);
+		thold_check_threshold($threshold);
+		$row = db_fetch_row_prepared('SELECT thold_alert, thold_fail_count FROM thold_data WHERE id = ?', [$id]);
+		// A suppressed breach still reaches the evaluator and sets STAT_HI.
+		alert_expect(plugin_maint_check_cacti_host($host) === $suppressed
+			&& (int) $row['thold_alert'] === STAT_HI
+			&& (int) $row['thold_fail_count'] === (int) !$suppressed
+			&& $noticeCount($id, $notifyAlert) === (int) !$suppressed,
+			"Thold evaluates host $host and " . ($suppressed ? 'suppresses' : 'records') . ' its high alert');
+	} finally {
+		db_execute_prepared('DELETE FROM plugin_thold_log WHERE threshold_id = ?', [$id]);
+		db_execute_prepared('DELETE FROM thold_data WHERE id = ?', [$id]);
+	}
+}
+
+// Maint tests the wall clock strictly inside the window. Start in the past.
+$clock = new Hpc\FixedClock(time() - 8);
+$clusters = new Hpc\ClusterRepository(false, $clock);
+$maps = new Hpc\NodeMapRepository(false, $clock);
+$maint = new Hpc\MaintRepository(false, $clock);
+$sync = new Hpc\MaintSynchronizer($clusters, $maps, $maint, new Hpc\NodeMatcher(), $clock, pollerInterval: 60);
+$revision = $clock->now() - 60;
+$fixture = alert_insert("INSERT INTO plugin_hpcsched_cluster
+	(name, poller_id, admin_state, transport, collect_interval, collect_reservations, updated_at)
+	VALUES ('thold-sync', 1, 'enabled', 'commands', 60, 1, ?)", [$revision]);
+$devices = [];
+$events = static fn (): array => array_column(db_fetch_assoc_prepared(
+	'SELECT operation FROM plugin_hpcsched_maint_audit WHERE cluster_id = ? ORDER BY id', [$fixture]), 'operation');
+try {
+	foreach (['e2e01', 'e2e02', 'e2e03'] as $name) {
+		$devices[$name] = alert_insert('INSERT INTO host (hostname, description, status) VALUES (?, ?, 3)', [$name, $name]);
+	}
+
+	$publish = static function (bool $active) use ($fixture, $clock, $revision): void {
+		$now = $clock->now();
+		$nodes = Hpc\SlurmParser::nodes(['nodes' => [
+			['name' => 'e2e01', 'state' => $active ? ['IDLE', 'DRAIN'] : ['IDLE']],
+			['name' => 'e2e02', 'state' => ['IDLE']],
+			['name' => 'e2e03', 'state' => ['IDLE']],
+		]]);
+		$reservations = Hpc\SlurmParser::reservations(['reservations' => $active ? [[
+			'name' => 'patch', 'flags' => ['MAINT'], 'node_list' => 'e2e02', 'start_time' => $now - 60, 'end_time' => $now + 600,
+		]] : []]);
+		$snapshot = new Hpc\Snapshot($now - 1, $now, 'slurm', Hpc\Transport::Commands, '', '', [
+			'nodes' => Hpc\SectionOutcome::completed(count($nodes)),
+			'reservations' => Hpc\SectionOutcome::completed(count($reservations)),
+		], nodes: $nodes, reservations: $reservations);
+		if (!(new Hpc\RunRepository(false, $clock))->acquire($fixture, 'test', 60)
+			|| !(new Hpc\SnapshotRepository(false))->apply($fixture, 'test', $now, 60, $snapshot, $revision)) {
+			throw new RuntimeException('Could not publish the maintenance snapshot.');
+		}
+	};
+
+	$publish(true);
+	$maps->mapNodes($fixture, 60, $maps->mapNodes($fixture, 60)->id);
+	$windows = static fn (): array => db_fetch_assoc_prepared(
+		'SELECT s.id, h.host FROM plugin_maint_schedules s LEFT JOIN plugin_maint_hosts h ON h.schedule = s.id
+		WHERE s.name LIKE ? ORDER BY s.id', ["hpcsched:$fixture:%"]);
+	$firstWindows = null;
+	for ($i = 0; $i < 20; $i++) {
+		$outcome = $sync->apply($fixture);
+		if ($outcome['errors'] !== [] || $outcome['applied'] !== ($i === 0 ? 2 : 0)) {
+			throw new RuntimeException('Unexpected maintenance changes at apply ' . ($i + 1));
+		}
+		$firstWindows ??= $windows();
+	}
+
+	$links = $maint->linksForCluster($fixture);
+	alert_expect(array_column($links, 'reason_kind', 'node_name') === ['e2e01' => 'drain', 'e2e02' => 'reservation']
+		&& count($firstWindows) === 2 && $windows() === $firstWindows
+		&& array_map('intval', array_column($firstWindows, 'host', 'id')) === [
+			$links['e2e01']['schedule_id'] => $devices['e2e01'], $links['e2e02']['schedule_id'] => $devices['e2e02'],
+		]
+		&& $events() === ['create', 'create'],
+		'20 applies create one drain and one reservation schedule');
+	alert_check_node($devices['e2e01'], true);
+	alert_check_node($devices['e2e02'], true);
+	alert_check_node($devices['e2e03'], false);
+
+	$clock->advance(1);
+	$publish(false);
+	$outcome = $sync->apply($fixture);
+	alert_expect($outcome['errors'] === [] && $outcome['applied'] === 2
+		&& $maint->linksForCluster($fixture) === [] && $windows() === []
+		&& $events() === ['create', 'create', 'remove', 'remove']
+		&& Hpc\Row::count(db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_maint_hosts WHERE type = 1 AND host IN (?, ?, ?)', array_values($devices))) === 0,
+		'Resuming the node and cancelling the reservation end both schedules');
+	alert_check_node($devices['e2e01'], false);
+	alert_check_node($devices['e2e02'], false);
+} finally {
+	// If an assertion failed, clean up only windows still owned by this fixture.
+	foreach ($devices as $host) {
+		db_execute_prepared('DELETE h, s FROM plugin_maint_hosts h
+			INNER JOIN plugin_maint_schedules s ON s.id = h.schedule
+			INNER JOIN plugin_hpcsched_maint_link l ON l.schedule_id = s.id AND l.host_id = h.host
+			WHERE l.cluster_id = ? AND h.type = 1 AND h.host = ?', [$fixture, $host]);
+		db_execute_prepared('DELETE FROM host WHERE id = ?', [$host]);
+	}
+	db_execute_prepared('DELETE FROM plugin_hpcsched_maint_audit WHERE cluster_id = ?', [$fixture]);
+	alert_expect($clusters->delete($fixture) && $events() === [] && $maint->linksForCluster($fixture) === [],
+		'Fixture cleanup leaves no schedule links or audit records');
+}
+
 exit($failures === 0 ? 0 : 1);
