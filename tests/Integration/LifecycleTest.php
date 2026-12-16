@@ -26,6 +26,7 @@ define('HPCSCHED_VERSION', (string) (parse_ini_file(dirname(__DIR__, 2) . '/INFO
 const HPCSCHED_TABLES = [
 	'plugin_hpcsched_cluster',
 	'plugin_hpcsched_job_count',
+	'plugin_hpcsched_maint_audit',
 	'plugin_hpcsched_maint_link',
 	'plugin_hpcsched_node',
 	'plugin_hpcsched_node_count',
@@ -54,7 +55,7 @@ it('installs fresh with tracked tables, hooks, and three realms, leaving the plu
 
 	expect($state['plugin']['status'])->toEqual('4')
 		->and($state['plugin']['version'])->toEqual(HPCSCHED_VERSION)
-		->and($state['schema'])->toEqual('3')
+		->and($state['schema'])->toEqual('4')
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
 		->and(array_keys($state['hooks']))->toBe(HPCSCHED_HOOKS)
@@ -140,7 +141,7 @@ it('finishes an upgrade that was interrupted after creating only some tables', f
 	expect($state['result'])->toBeTrue()
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tables']['plugin_hpcsched_cluster'])->toBe(1)
-		->and($state['schema'])->toEqual('3')
+		->and($state['schema'])->toEqual('4')
 		->and($state['plugin']['version'])->toEqual(HPCSCHED_VERSION);
 });
 
@@ -152,7 +153,7 @@ it('does not advance past a migration that did not run', function () {
 	expect($stopped['result'])->toBeTrue()
 		->and($stopped['schema'])->toEqual('0');
 
-	expect(lifecycle('upgrade')['schema'])->toEqual('3');
+	expect(lifecycle('upgrade')['schema'])->toEqual('4');
 });
 
 it('upgrades a schema 1 install, adding the device column and the node counts, keeping its clusters', function () {
@@ -167,14 +168,14 @@ it('upgrades a schema 1 install, adding the device column and the node counts, k
 	$state = lifecycle('upgrade');
 
 	expect($state['result'])->toBeTrue()
-		->and($state['schema'])->toEqual('3')
+		->and($state['schema'])->toEqual('4')
 		->and(array_keys($state['tables']))->toBe(HPCSCHED_TABLES)
 		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
 		->and($state['tables']['plugin_hpcsched_cluster'])->toBe(1)
 		->and($state['columns'])->toContain('host_id');
 });
 
-it('upgrades a schema 2 (main) install to schema 3 idempotently, keeping clusters', function () {
+it('upgrades a schema 2 install to schema 4 idempotently, keeping clusters', function () {
 	lifecycle('install');
 	lifecycle('seed');
 	lifecycle('make_schema_2');
@@ -187,7 +188,7 @@ it('upgrades a schema 2 (main) install to schema 3 idempotently, keeping cluster
 
 	$first = lifecycle('upgrade');
 	expect($first['result'])->toBeTrue()
-		->and($first['schema'])->toEqual('3')
+		->and($first['schema'])->toEqual('4')
 		->and($first['plugin']['version'])->toEqual(HPCSCHED_VERSION)
 		->and(array_keys($first['tables']))->toBe(HPCSCHED_TABLES)
 		->and($first['tracked'])->toBe(HPCSCHED_TABLES)
@@ -196,10 +197,37 @@ it('upgrades a schema 2 (main) install to schema 3 idempotently, keeping cluster
 
 	$second = lifecycle('upgrade');
 	expect($second['result'])->toBeTrue()
-		->and($second['schema'])->toEqual('3')
+		->and($second['schema'])->toEqual('4')
 		->and($second['tables']['plugin_hpcsched_cluster'])->toBe(1)
 		->and($second['tracked'])->toBe(HPCSCHED_TABLES)
 		->and($second['hooks'])->toBe($first['hooks']);
+});
+
+it('upgrades schema 3 and keeps only committed schedule changes through uninstall (REQ-MAINT-012)', function () {
+	lifecycle('install');
+	lifecycle('seed');
+	lifecycle('make_schema_3');
+	lifecycle('set_schema', '3');
+	$state = lifecycle('upgrade');
+	expect($state['schema'])->toEqual('4')
+		->and($state['tracked'])->toBe(HPCSCHED_TABLES)
+		->and($state['tables']['plugin_hpcsched_maint_audit'])->toBe(0);
+
+	$run = lifecycle('maint_audit');
+	$result = $run['result'];
+	expect($result['updated'])->toBeTrue()
+		->and($result['replayed'])->toBeTrue()
+		->and($result['failed'])->toBeTrue()
+		->and($result['intact'])->toBe(1)
+		->and($result['removed'])->toBeTrue()
+		->and($run['tables']['plugin_hpcsched_maint_link'])->toBe(0)
+		->and(array_map('array_values', $result['events']))->toEqual([
+			['create', HPCSCHED_T, 1, 'n01', 11, 1, 'drain', 'slurm:drain', HPCSCHED_T, HPCSCHED_T + 600],
+			['update', HPCSCHED_T + 60, 1, 'n01', 12, 1, 'reservation', 'repair', HPCSCHED_T, HPCSCHED_T + 1200],
+			['remove', HPCSCHED_T + 120, 1, 'n01', 12, 1, 'reservation', 'repair', HPCSCHED_T, HPCSCHED_T + 1200],
+		]);
+	expect(lifecycle('upgrade')['tables']['plugin_hpcsched_maint_audit'])->toBe(3)
+		->and(lifecycle('uninstall')['tables']['plugin_hpcsched_maint_audit'])->toBe(3);
 });
 
 it('imports the templates and the query file on install, and a reinstall creates no Cacti object (REQ-OBJ-001)', function () {

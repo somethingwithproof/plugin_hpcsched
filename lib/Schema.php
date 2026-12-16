@@ -36,7 +36,7 @@ namespace Somethingwithproof\Hpcsched;
  */
 final class Schema {
 	/** Current schema version number. */
-	public const VERSION = 3;
+	public const VERSION = 4;
 
 	/** Map of Cacti hook names to setup.php callback functions. */
 	public const HOOKS = [
@@ -217,6 +217,7 @@ final class Schema {
 				'plugin_hpcsched_node_map'   => true,
 				'plugin_hpcsched_maint_link' => true,
 			])),
+			4 => fn (): bool => $this->createTables(array_intersect_key(self::tables(), ['plugin_hpcsched_maint_audit' => true])),
 		];
 	}
 
@@ -479,6 +480,25 @@ final class Schema {
 				],
 				'unique_keys' => [['name' => 'cluster_node_maint', 'columns' => ['cluster_id', 'node_name']]],
 				'keys'        => [['name' => 'schedule_id', 'columns' => ['schedule_id']], ['name' => 'host_id', 'columns' => ['host_id']]],
+			],
+			// History survives removal of the schedule, ownership link and cluster.
+			'plugin_hpcsched_maint_audit' => $innodb + [
+				'comment' => 'Committed changes to plugin-owned Maint schedules',
+				'columns' => [
+					$id('id') + ['auto_increment' => true],
+					$text('operation', 16),
+					$int('recorded_at'),
+					$id('cluster_id'),
+					$text('node_name', 64),
+					$id('host_id'),
+					$id('schedule_id'),
+					$text('reason_kind', 16),
+					$text('source_ref', 128),
+					$int('start_time'),
+					$int('end_time'),
+				],
+				'primary' => 'id',
+				'keys'    => [['name' => 'schedule_id', 'columns' => ['schedule_id']], ['name' => 'cluster_node', 'columns' => ['cluster_id', 'node_name']]],
 			],
 		];
 	}

@@ -114,16 +114,46 @@ switch ($action) {
 		// table, and no phase 2 node-map/maint-link tables.
 		db_execute('ALTER TABLE plugin_hpcsched_cluster DROP KEY host_id, DROP COLUMN host_id');
 		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_node_count');
-		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_node_map');
-		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_maint_link');
-		db_execute("DELETE FROM plugin_db_changes WHERE plugin = 'hpcsched' AND `table` IN ('plugin_hpcsched_node_count', 'plugin_hpcsched_node_map', 'plugin_hpcsched_maint_link')");
-
-		break;
+		db_execute("DELETE FROM plugin_db_changes WHERE plugin = 'hpcsched' AND `table` = 'plugin_hpcsched_node_count'");
+		// Fall through to remove the later tables too.
 	case 'make_schema_2':
-		// What a schema 2 (main) install has: no node-map or maint-link tables.
 		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_node_map');
 		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_maint_link');
 		db_execute("DELETE FROM plugin_db_changes WHERE plugin = 'hpcsched' AND `table` IN ('plugin_hpcsched_node_map', 'plugin_hpcsched_maint_link')");
+		// Fall through.
+	case 'make_schema_3':
+		db_execute('DROP TABLE IF EXISTS plugin_hpcsched_maint_audit');
+		db_execute("DELETE FROM plugin_db_changes WHERE plugin = 'hpcsched' AND `table` = 'plugin_hpcsched_maint_audit'");
+
+		break;
+	case 'maint_audit':
+		include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
+		hpcsched_boot();
+		// Connection-local fixtures, even if Maint is installed.
+		db_execute('CREATE TEMPORARY TABLE plugin_maint_schedules (id int AUTO_INCREMENT PRIMARY KEY, enabled varchar(3),
+			name varchar(128), mtype int, stime int, etime int, minterval int) ENGINE=InnoDB');
+		db_execute('CREATE TEMPORARY TABLE plugin_maint_hosts (type int, host int, schedule int) ENGINE=InnoDB');
+		$clock = new \Somethingwithproof\Hpcsched\FixedClock(1800000000);
+		$repo  = new \Somethingwithproof\Hpcsched\MaintRepository(false, $clock);
+		$id    = (int) db_fetch_cell("SELECT id FROM plugin_hpcsched_cluster WHERE name = 'seed'");
+		$create = new \Somethingwithproof\Hpcsched\MaintAction('create', $id, 'n01', 11, 'drain', 'slurm:drain', 1800000000, 1800000600);
+		$sid = $repo->createSchedule($create, "hpcsched:$id:n01 (drain)");
+		$clock->advance(60);
+		$change = new \Somethingwithproof\Hpcsched\MaintAction('update', $id, 'n01', 12, 'reservation', 'repair', 1800000000, 1800001200, $sid);
+		$result = array('updated' => $repo->updateSchedule($change), 'replayed' => $repo->updateSchedule($change));
+		$clock->advance(60);
+		$remove = new \Somethingwithproof\Hpcsched\MaintAction('remove', $id, 'n01', 12, 'reservation', 'repair', 1800000000, 1800001200, $sid);
+		// Shadow the audit table to simulate an unavailable migration.
+		db_execute('CREATE TEMPORARY TABLE plugin_hpcsched_maint_audit (id int) ENGINE=InnoDB');
+		$result['failed'] = !$repo->removeSchedule($remove);
+		db_execute('DROP TEMPORARY TABLE plugin_hpcsched_maint_audit');
+		$result['intact'] = (int) db_fetch_cell('SELECT COUNT(*) FROM plugin_maint_schedules s
+			INNER JOIN plugin_maint_hosts h ON h.schedule = s.id
+			INNER JOIN plugin_hpcsched_maint_link l ON l.schedule_id = s.id AND l.host_id = h.host
+			WHERE h.host = 12 AND s.etime = 1800001200');
+		$result['removed'] = $repo->removeSchedule($remove);
+		$result['events'] = db_fetch_assoc('SELECT operation, recorded_at, cluster_id, node_name, host_id, schedule_id,
+			reason_kind, source_ref, start_time, end_time FROM plugin_hpcsched_maint_audit ORDER BY id');
 
 		break;
 	case 'seed':

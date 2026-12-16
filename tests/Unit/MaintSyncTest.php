@@ -234,6 +234,7 @@ it('plans create, update, and removal of hpcsched-managed Maint windows without 
 			'node_list'  => 'n[03-03]',
 			'flags'      => 'MAINT,SPEC_NODES',
 		]],
+		'SELECT (s.stime <>' => [['changed' => 1]],
 		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
 		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [
@@ -277,6 +278,14 @@ it('plans create, update, and removal of hpcsched-managed Maint windows without 
 	$result = $sync->apply();
 	$sqls   = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
 
+	$events = array_filter($GLOBALS['__hpcsched_db_exec'], static fn (array $q): bool => str_contains($q['sql'], 'INSERT INTO plugin_hpcsched_maint_audit'));
+	expect(array_column($events, 'params'))->toBe([
+		['create', $now, 1, 'n01', 1],
+		['remove', $now, 1, 'n02', 502],
+		['create', $now, 1, 'n03', 1],
+		['update', $now, 1, 'n04', 504],
+	]);
+
 	expect($result['applied'])->toBe(4)
 		->and($result['errors'])->toBe([])
 		->and(implode("\n", $sqls))->toContain('INSERT INTO plugin_maint_schedules')
@@ -307,6 +316,7 @@ it('keeps updated windows inside the reservation and the renewable horizon', fun
 			['name' => 'first', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 80, 'end_time' => $now + $end - 10],
 			['name' => 'last', 'flags' => 'MAINT', 'node_list' => 'n01', 'start_time' => $now - 60, 'end_time' => $now + $end],
 		],
+		'SELECT (s.stime <>' => [['changed' => 1]],
 		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
 		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [[
@@ -355,6 +365,7 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 		'FROM plugin_hpcsched_reservation' => [[
 			'name' => 'upgrade', 'flags' => 'MAINT', 'node_list' => 'n02', 'start_time' => $now - 60, 'end_time' => $now + 300,
 		]],
+		'SELECT (s.stime <>' => [['changed' => 1]],
 		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
 		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [[
@@ -542,6 +553,30 @@ function hpcsched_maint_writes(): array {
 		'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'BEGIN', 'COMMIT', 'ROLLBACK',
 	]));
 }
+
+it('rolls back each schedule change when the audit insert fails', function () {
+	$clock = new FixedClock(1800000000);
+	$sync  = hpcsched_maint_fixture($clock);
+	$rows  = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_maint_link'][] = [
+		'node_name' => 'gone', 'host_id' => 13, 'schedule_id' => 503, 'reason_kind' => 'down',
+		'source_ref' => 'slurm:down', 'start_time' => $clock->now() - 100, 'end_time' => $clock->now() + 300,
+	];
+	$rows['FROM plugin_hpcsched_node_map'][] = ['node_name' => 'gone', 'host_id' => 13, 'match_state' => 'confirmed'];
+	$GLOBALS['__hpcsched_db_fail'] = ['INSERT INTO plugin_hpcsched_maint_audit'];
+	try {
+		$result = $sync->apply();
+		$sqls = array_column($GLOBALS['__hpcsched_db_exec'], 'sql');
+		expect(array_column($result['plan']->actions, 'operation'))->toBe(['update', 'create', 'remove'])
+			->and($result['applied'])->toBe(0)
+			->and($result['errors'])->toHaveCount(3)
+			->and(substr_count(implode("\n", $sqls), 'INSERT INTO plugin_hpcsched_maint_audit'))->toBe(3)
+			->and(array_count_values($sqls)['ROLLBACK'])->toBe(4)
+			->and($sqls)->not->toContain('COMMIT');
+	} finally {
+		$GLOBALS['__hpcsched_db_fail'] = [];
+	}
+});
 
 it('respects a short drain horizon when a reservation ends', function () {
 	$now  = 1800000000;
@@ -855,6 +890,7 @@ it('handles future reservations, ambiguous idle removals, host remapping, and in
 			'node_list'  => 'n03',
 			'flags'      => 'MAINT,SPEC_NODES',
 		]],
+		'SELECT (s.stime <>' => [['changed' => 1]],
 		'SELECT COUNT(*) FROM plugin_hpcsched_maint_link AS existing' => [['c' => 0]],
 		'SELECT l.cluster_id, l.node_name, l.host_id' => hpcsched_owned_windows(),
 		'FROM plugin_hpcsched_maint_link' => [
