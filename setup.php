@@ -695,6 +695,10 @@ function hpcsched_replicate_out($data) {
  * @return \Somethingwithproof\Hpcsched\HealthEvaluator
  */
 function hpcsched_health_evaluator(): \Somethingwithproof\Hpcsched\HealthEvaluator {
+	global $config;
+
+	$pollerId = (int) ($config['poller_id'] ?? 1);
+	$disconnected = $pollerId > 1 && in_array($config['connection'] ?? '', array('offline', 'recovery'), true);
 	$clock = new \Somethingwithproof\Hpcsched\SystemClock();
 
 	return new \Somethingwithproof\Hpcsched\HealthEvaluator(
@@ -708,6 +712,7 @@ function hpcsched_health_evaluator(): \Somethingwithproof\Hpcsched\HealthEvaluat
 		$clock,
 		new \Somethingwithproof\Hpcsched\Schema(false),
 		hpcsched_poller_interval(),
+		$disconnected ? $pollerId : null,
 	);
 }
 

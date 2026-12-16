@@ -38,6 +38,7 @@ final class HealthEvaluator {
 	 * @param Clock $clock
 	 * @param Schema $schema
 	 * @param int $pollerInterval
+	 * @param int|null $disconnectedPollerId Local collector in offline or recovery mode.
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -50,7 +51,18 @@ final class HealthEvaluator {
 		private readonly Clock $clock,
 		private readonly Schema $schema,
 		private readonly int $pollerInterval = 300,
+		private readonly ?int $disconnectedPollerId = null,
 	) {
+	}
+
+	/**
+	 * Report delivery separately from local collection. Cacti can buffer
+	 * valid samples even while the main database is unreachable.
+	 */
+	private function reportedFreshness(Cluster $cluster, Freshness $local): Freshness {
+		return $cluster->pollerId === $this->disconnectedPollerId && $local !== Freshness::Never
+			? Freshness::Stale
+			: $local;
 	}
 
 	/**
@@ -117,6 +129,12 @@ final class HealthEvaluator {
 			$run           = $runs[$cluster->id] ?? null;
 			$values        = ClusterValues::of($cluster, $sections[$cluster->id] ?? [], [], [], $this->evaluator, $this->pollerInterval);
 			$cWarns        = HealthWarnings::for($cluster, $run, $values->freshness, $this->settings, $this->pollerInterval, $now);
+			$freshness     = $this->reportedFreshness($cluster, $values->freshness);
+
+			if ($freshness !== $values->freshness) {
+				$cWarns[] = sprintf('Collector %d is offline or recovering. Delivery to the main server is stale.', $cluster->pollerId);
+			}
+
 			$cStatus       = 'pass';
 			$tokenExpired  = $cluster->transport === Transport::Rest && $run !== null && $run->tokenExpires > 0 && $run->tokenExpires <= $now;
 			$tokenExpiring = $cluster->transport === Transport::Rest && $run !== null && $run->tokenExpires > $now && ($run->tokenExpires - $now) <= $this->settings->tokenWarning;
@@ -126,13 +144,13 @@ final class HealthEvaluator {
 					$cStatus = 'fail';
 					$failedCount++;
 					$hasFail = true;
-				} elseif ($values->freshness === Freshness::Stale || $values->freshness === Freshness::Never || $cWarns !== []) {
+				} elseif ($freshness === Freshness::Stale || $freshness === Freshness::Never || $cWarns !== []) {
 					$cStatus = 'warn';
 					$hasWarn = true;
 
-					if ($values->freshness === Freshness::Stale) {
+					if ($freshness === Freshness::Stale) {
 						$staleCount++;
-					} elseif ($values->freshness === Freshness::Never) {
+					} elseif ($freshness === Freshness::Never) {
 						$neverPolledCount++;
 					}
 				}
@@ -152,7 +170,7 @@ final class HealthEvaluator {
 				'collect_interval' => $cluster->interval,
 				'has_token_file'   => $cluster->tokenFile !== '',
 				'status'           => $cStatus,
-				'freshness'        => $values->freshness->value,
+				'freshness'        => $freshness->value,
 				'outcome'          => $run !== null ? $run->outcome->value : RunOutcome::Never->value,
 				'slurm_release'    => $run !== null ? $run->release : '',
 				'token_state'      => $run !== null ? $run->tokenState->value : TokenState::None->value,
@@ -241,7 +259,7 @@ final class HealthEvaluator {
 			$out[] = [
 				'clusterId'      => $cluster->id,
 				'clusterName'    => $cluster->name,
-				'freshness'      => $values->freshness->value,
+				'freshness'      => $this->reportedFreshness($cluster, $values->freshness)->value,
 				'jobsRunning'    => $jobs['running'] ?? 0,
 				'jobsPending'    => $jobs['pending'] ?? 0,
 				'jobsHeld'       => $jobs['held'] ?? 0,

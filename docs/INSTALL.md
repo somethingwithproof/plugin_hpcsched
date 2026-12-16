@@ -131,6 +131,13 @@ counts with the same account's read-only Slurm view before
 [creating graphs](../README.md#templates-cluster-devices-and-graph-counting).
 Jobs that start and finish between samples can be missed.
 
+On a remote collector, check the local health report again after a
+connection outage. In Cacti's `offline` and `recovery` modes, an assigned
+cluster with a recent snapshot reports `stale` even if the last reader
+run completed. Local collection can continue while Cacti buffers output.
+Once online, check the observation age and confirm the graph has caught
+up on the main server. The local report cannot confirm delivery.
+
 The [fixture measurements](PLAN.md#performance) cover up to 10,000 nodes,
 100,000 jobs and eight partitions. Check the device preview for graph
 and data source counts, then measure a poll cycle at your site's load.
