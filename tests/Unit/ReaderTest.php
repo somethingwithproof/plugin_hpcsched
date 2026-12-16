@@ -35,6 +35,7 @@ use Somethingwithproof\Hpcsched\RunRepository;
 use Somethingwithproof\Hpcsched\Scheduler;
 use Somethingwithproof\Hpcsched\SectionOutcome;
 use Somethingwithproof\Hpcsched\Settings;
+use Somethingwithproof\Hpcsched\SlurmParser;
 use Somethingwithproof\Hpcsched\Snapshot;
 use Somethingwithproof\Hpcsched\SnapshotRepository;
 use Somethingwithproof\Hpcsched\Tests\Scratch;
@@ -49,14 +50,17 @@ use Somethingwithproof\Hpcsched\Transports;
 
 const HPCSCHED_LEASE = 'FROM plugin_hpcsched_run WHERE cluster_id = ? AND holder';
 const HPCSCHED_PUBLICATION = 'FROM plugin_hpcsched_cluster AS c';
+const HPCSCHED_NODE_COUNT = 'SELECT COUNT(*) FROM plugin_hpcsched_node WHERE cluster_id';
 
 beforeEach(function () {
 	$this->scratch = new Scratch();
 	$GLOBALS['__hpcsched_log']     = [];
+	$GLOBALS['__hpcsched_db_reads'] = [];
 	$GLOBALS['__hpcsched_db_exec'] = [];
 	$GLOBALS['__hpcsched_db_rows'] = [
 		HPCSCHED_LEASE => [['c' => 1]],
 		HPCSCHED_PUBLICATION => [['updated_at' => 0]],
+		HPCSCHED_NODE_COUNT => [['c' => 8]],
 	];
 	$GLOBALS['__hpcsched_in_tx']   = [];
 });
@@ -168,6 +172,7 @@ it('does not mistake a missing publication lock for the initial revision', funct
 });
 
 it('requires direct publishers to supply a nonzero cluster revision', function () {
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => 0]];
 	$repo = new SnapshotRepository(false);
 	$snapshot = new Snapshot(99999, 100000, 'slurm', Transport::Commands, '', '', ['nodes' => SectionOutcome::completed(0)]);
 
@@ -189,7 +194,7 @@ it('records the persisted node and reservation counts after duplicate names coll
 	}
 
 	// The unique keys keep one row for each name, including the repeated ones.
-	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node WHERE cluster_id'] = [['c' => '8']];
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => '8']];
 	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_reservation WHERE cluster_id'] = [['c' => '2']];
 	$run = hpcsched_reader_for($responses, new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
 	$counts = [];
@@ -204,8 +209,52 @@ it('records the persisted node and reservation counts after duplicate names coll
 		->and($counts)->toBe(['jobs' => 67, 'nodes' => 8, 'partitions' => 2, 'reservations' => 2, 'shares' => 3]);
 });
 
+it('tallies the node spellings retained by the database with their complete partition lists', function (int $stored) {
+	// The node table clips the partition list at 1,024 characters.
+	$parts = array_map(static fn (int $i): string => 'partition' . $i, range(1, 100));
+	$nodes = SlurmParser::nodes(['nodes' => [
+		['name' => 'n01', 'state' => ['DOWN', 'DRAIN'], 'partitions' => ['old'], 'cpus' => 32],
+		['name' => 'N01', 'state' => ['IDLE'], 'partitions' => $parts, 'cpus' => 16],
+	]]);
+	$snapshot = new Snapshot(99999, 100000, 'slurm', Transport::Commands, '', '', ['nodes' => SectionOutcome::completed(2)], nodes: $nodes);
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => $stored]];
+	$GLOBALS['__hpcsched_db_rows']['SELECT name FROM plugin_hpcsched_node WHERE cluster_id'] = [['name' => 'N01']];
+
+	expect((new SnapshotRepository(false))->apply(1, 'test', 100000, 60, $snapshot))->toBeTrue();
+	$counts = [];
+
+	foreach ($GLOBALS['__hpcsched_db_exec'] as $statement) {
+		if (str_starts_with($statement['sql'], 'INSERT INTO plugin_hpcsched_node_count ')) {
+			foreach (array_chunk($statement['params'], 7) as $row) {
+				$counts[$row[1]][$row[2]] = $row[3];
+			}
+		}
+	}
+
+	expect($counts['']['nodes_total'])->toBe($stored)
+		->and($counts['']['n_idle'])->toBe(1)
+		->and($counts['']['n_down'] ?? 0)->toBe($stored - 1)
+		->and($counts['']['cpus_total'])->toBe($stored === 1 ? 16 : 48)
+		->and($counts['old']['nodes_total'] ?? 0)->toBe($stored - 1)
+		->and($counts['partition100']['n_idle'])->toBe(1);
+})->with(['case insensitive' => [1], 'case sensitive' => [2]]);
+
+it('rolls back when it cannot identify the retained nodes', function (array|false $rows) {
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => 1]];
+	$GLOBALS['__hpcsched_db_rows']['SELECT name FROM plugin_hpcsched_node WHERE cluster_id'] = $rows;
+	$nodes = SlurmParser::nodes(['nodes' => [
+		['name' => 'n01', 'state' => ['DOWN']],
+		['name' => 'N01', 'state' => ['IDLE']],
+	]]);
+	$snapshot = new Snapshot(99999, 100000, 'slurm', Transport::Commands, '', '', ['nodes' => SectionOutcome::completed(2)], nodes: $nodes);
+
+	expect((new SnapshotRepository(false))->apply(1, 'test', 100000, 60, $snapshot))->toBeFalse()
+		->and(hpcsched_sql())->toContain('ROLLBACK')
+		->and(hpcsched_sql())->not->toContain('COMMIT');
+})->with(['failed read' => [false], 'incomplete read' => [[]], 'unknown name' => [[['name' => 'other']]]]);
+
 it('rolls back a snapshot when the stored node count cannot be read', function () {
-	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node WHERE cluster_id'] = [['c' => false]];
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => false]];
 	$run = hpcsched_reader_for(hpcsched_fixture_responses(), new FixedClock(100000))->run(hpcsched_rest_cluster($this->scratch), 60);
 
 	expect($run->outcome)->toBe(RunOutcome::Failed)
@@ -242,6 +291,7 @@ it('keeps a failed section\'s previous rows and marks it failed', function (stri
 ]);
 
 it('publishes genuinely empty lists so Maint can end windows for removed nodes and reservations', function () {
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => 0]];
 	$responses = hpcsched_fixture_responses();
 	$responses['/nodes/'] = new HttpResponse(200, [], '{"nodes":[],"reservations":{}}');
 	$responses['/reservations/'] = new HttpResponse(200, [], '{"reservations":[]}');
@@ -372,6 +422,7 @@ it('collects a 10,000 node, 100,000 job snapshot within the time budget (REQ-REA
 		'/partitions/' => new HttpResponse(200, [], (string) json_encode(['partitions' => $partitions] + $meta)),
 	];
 	unset($jobs, $nodes);
+	$GLOBALS['__hpcsched_db_rows'][HPCSCHED_NODE_COUNT] = [['c' => 10000]];
 
 	$cluster = new Cluster(1, 'big', 1, AdminState::Enabled, Transport::Rest, 60, restUrl: 'https://slurm.example.org', tokenFile: $this->scratch->file('token', 'opaque', 0600));
 	$run     = hpcsched_reader_for($responses, new FixedClock(100000))->run($cluster, 60);
@@ -388,7 +439,8 @@ it('collects a 10,000 node, 100,000 job snapshot within the time budget (REQ-REA
 		->and($run->calls)->toBe(4)
 		->and($run->overran)->toBeFalse()
 		->and($run->duration)->toBeLessThan((float) $cluster->budget(60))
-		->and($nodeRows)->toBe(10000);
+		->and($nodeRows)->toBe(10000)
+		->and(implode(' ', $GLOBALS['__hpcsched_db_reads']))->not->toContain('SELECT name FROM plugin_hpcsched_node ');
 });
 
 describe('discovered parser and conditional reads (REQ-REST-002, REQ-REST-005)', function () {
