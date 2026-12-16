@@ -48,7 +48,7 @@ final class ClusterSeries {
 	 * Freshness and age are worked out from them on every answer, so a
 	 * section that turns stale inside that window answers U at once.
 	 *
-	 * @var array<int, array{at: int, cluster: ?Cluster, sections: array<string, SectionRecord>, partitions: list<string>, jobs: array<string, array<string, int>>, nodes: array<string, array<string, int>>}>
+	 * @var array<int, array{at: int, cluster: ?Cluster, sections: array<string, SectionRecord>, partitions: ?list<string>, jobs: ?array<string, array<string, int>>, nodes: ?array<string, array<string, int>>}>
 	 */
 	private array $cache = [];
 
@@ -102,6 +102,10 @@ final class ClusterSeries {
 	public function partitions(int $hostId, string $command, string $field = '', string $index = ''): string {
 		$data = $this->load($hostId);
 
+		if ($data['partitions'] === null) {
+			return $command === 'get' ? 'U' : '';
+		}
+
 		return match ($command) {
 			'index'       => self::lines($data['partitions']),
 			'num_indexes' => (string) count($data['partitions']),
@@ -140,7 +144,7 @@ final class ClusterSeries {
 	}
 
 	/**
-	 * @return array{partitions: list<string>, values: array<string, array<string, ?float>>, age: ?int}
+	 * @return array{partitions: ?list<string>, values: array<string, array<string, ?float>>, age: ?int}
 	 */
 	private function load(int $hostId): array {
 		$raw  = $this->rows($hostId);
@@ -152,12 +156,12 @@ final class ClusterSeries {
 
 		$cluster  = $raw['cluster'];
 		$sections = $raw['sections'];
-		$jobsOk   = ClusterValues::usable($cluster, $sections, Section::Jobs, $this->evaluator, $this->pollerInterval);
-		$nodesOk  = ClusterValues::usable($cluster, $sections, Section::Nodes, $this->evaluator, $this->pollerInterval);
+		$jobsOk   = $raw['jobs'] !== null && ClusterValues::usable($cluster, $sections, Section::Jobs, $this->evaluator, $this->pollerInterval);
+		$nodesOk  = $raw['nodes'] !== null && ClusterValues::usable($cluster, $sections, Section::Nodes, $this->evaluator, $this->pollerInterval);
 
 		$data['age'] = ClusterValues::of($cluster, $sections, [], [], $this->evaluator, $this->pollerInterval)->age;
 
-		foreach (array_merge([''], $raw['partitions']) as $partition) {
+		foreach (array_merge([''], $raw['partitions'] ?? []) as $partition) {
 			$data['values']["p:$partition"] = Series::values($jobsOk, $nodesOk, $raw['jobs']["p:$partition"] ?? [], $raw['nodes']["p:$partition"] ?? []);
 		}
 
@@ -170,7 +174,7 @@ final class ClusterSeries {
 	 * allowance during that window. Cache its counts with the snapshot
 	 * and let load() decide when they can be served.
 	 *
-	 * @return array{at: int, cluster: ?Cluster, sections: array<string, SectionRecord>, partitions: list<string>, jobs: array<string, array<string, int>>, nodes: array<string, array<string, int>>}
+	 * @return array{at: int, cluster: ?Cluster, sections: array<string, SectionRecord>, partitions: ?list<string>, jobs: ?array<string, array<string, int>>, nodes: ?array<string, array<string, int>>}
 	 */
 	private function rows(int $hostId): array {
 		$now = $this->clock->now();
@@ -179,17 +183,47 @@ final class ClusterSeries {
 			return $this->cache[$hostId];
 		}
 
-		$cluster = $this->clusters->findByHost($hostId);
-		$raw     = ['at' => $now, 'cluster' => $cluster, 'sections' => [], 'partitions' => [], 'jobs' => [], 'nodes' => []];
+		$raw = ['at' => $now, 'cluster' => null, 'sections' => [], 'partitions' => null, 'jobs' => null, 'nodes' => null];
 
-		if ($cluster !== null) {
-			$raw['sections']   = $this->series->sections($cluster->id);
-			$raw['partitions'] = $this->series->partitions($cluster->id);
-			$raw['jobs']       = $this->shouldCache($cluster, $raw['sections'], Section::Jobs, $now) ? $this->series->jobs($cluster->id) : [];
-			$raw['nodes']      = $this->shouldCache($cluster, $raw['sections'], Section::Nodes, $now) ? $this->series->nodes($cluster->id) : [];
+		try {
+			$cluster = $this->clusters->findByHost($hostId);
+		} catch (DatabaseError) {
+			return $this->cache[$hostId] = $raw;
+		}
+
+		if ($cluster === null) {
+			$raw['partitions'] = [];
+		} else {
+			$raw['cluster']    = $cluster;
+			$raw['sections']   = self::read(fn () => $this->series->sections($cluster->id)) ?? [];
+			$raw['partitions'] = self::read(fn () => $this->series->partitions($cluster->id));
+
+			if ($this->shouldCache($cluster, $raw['sections'], Section::Jobs, $now)) {
+				$raw['jobs'] = self::read(fn () => $this->series->jobs($cluster->id));
+			}
+
+			if ($this->shouldCache($cluster, $raw['sections'], Section::Nodes, $now)) {
+				$raw['nodes'] = self::read(fn () => $this->series->nodes($cluster->id));
+			}
 		}
 
 		return $this->cache[$hostId] = $raw;
+	}
+
+	/**
+	 * Cacti logs failed queries. Keep the script server running for the
+	 * other inputs. Only a successful empty count query means zero.
+	 *
+	 * @template T of array
+	 * @param \Closure(): T $query
+	 * @return T|null
+	 */
+	private static function read(\Closure $query): ?array {
+		try {
+			return $query();
+		} catch (DatabaseError) {
+			return null;
+		}
 	}
 
 	/**
