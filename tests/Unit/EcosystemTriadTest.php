@@ -490,3 +490,54 @@ it('reports never-polled clusters, expired stored tokens, and outdated schemas a
 		->and(implode("\n", $outdated['warnings']))->toContain('Plugin schema is at version 2')
 		->and(implode("\n", $GLOBALS['__hpcsched_db_reads']))->not->toContain('plugin_hpcsched_maint_link');
 });
+
+it('reports stale delivery only on the assigned disconnected collector', function (int $local, string $mode, int $assigned, bool $stale) {
+	hpcsched_seed_triad_db();
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_cluster'][0]['poller_id'] = $assigned;
+	$rows['FROM plugin_hpcsched_cluster'][0]['collect_interval'] = 300;
+	$rows['FROM plugin_hpcsched_run'][0]['token_expires'] = time() + 604800;
+	$section = $rows['FROM plugin_hpcsched_section'][0];
+	$section['observed_at'] = time() - 10;
+	$rows['FROM plugin_hpcsched_section'] = [];
+
+	foreach (['jobs', 'nodes', 'partitions', 'reservations', 'shares'] as $name) {
+		$rows['FROM plugin_hpcsched_section'][] = ['section' => $name] + $section;
+	}
+
+	$original = $GLOBALS['config'];
+
+	try {
+		$GLOBALS['config']['poller_id'] = $local;
+		$GLOBALS['config']['connection'] = $mode;
+		$health = hpcsched_health_evaluator();
+		$report = $health->evaluate();
+		$queue  = $health->queueSummaries(1, static fn (): bool => true);
+		$checks = array_column((new DoctorProvider($health))->checks(), 'status', 'id');
+
+		expect($report['clusters'][0]['freshness'])->toBe($stale ? 'stale' : 'current')
+			->and($report['clusters'][0]['outcome'])->toBe('completed')
+			->and($report['summary']['stale_clusters'])->toBe((int) $stale)
+			->and($checks['hpcsched.cluster_freshness'])->toBe($stale ? 'warn' : 'ok')
+			->and($queue[0]['freshness'])->toBe($stale ? 'stale' : 'current')
+			->and($queue[0]['jobsRunning'])->toBe(14);
+
+		if ($stale) {
+			expect($report['clusters'][0]['status'])->toBe('warn')
+				->and(implode(' ', $report['warnings']))->toContain('offline or recovering')->not->toContain('graphs and alerts read it as unknown');
+			$rows['FROM plugin_hpcsched_run'][0]['outcome'] = 'failed';
+			expect($health->evaluate()['clusters'][0]['status'])->toBe('fail');
+			$rows['FROM plugin_hpcsched_run'][0]['outcome'] = 'never';
+			$rows['FROM plugin_hpcsched_section'] = [];
+			expect($health->evaluate()['clusters'][0]['freshness'])->toBe('never');
+		}
+	} finally {
+		$GLOBALS['config'] = $original;
+	}
+})->with([
+	[2, 'offline', 2, true],
+	[2, 'recovery', 2, true],
+	[2, 'online', 2, false],
+	[1, 'offline', 1, false],
+	[2, 'offline', 3, false],
+]);
