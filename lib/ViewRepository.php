@@ -79,6 +79,37 @@ final class ViewRepository {
 	}
 
 	/**
+	 * Count flags without loading reservation names or hostlists. The total
+	 * lets the health page check the publication before reporting exclusions.
+	 *
+	 * @param list<int> $clusterIds
+	 * @return array<int, array{records: int, floating: int}>
+	 */
+	public function reservationCounts(array $clusterIds): array {
+		if ($clusterIds === []) {
+			return [];
+		}
+
+		$placeholders = implode(', ', array_fill(0, count($clusterIds), '?'));
+		$sql = "SELECT cluster_id, flags, COUNT(*) AS records FROM plugin_hpcsched_reservation
+			WHERE cluster_id IN ($placeholders) GROUP BY cluster_id, flags";
+		$out = [];
+
+		foreach (Row::rows(db_fetch_assoc_prepared($sql, $clusterIds, true, $this->connection)) as $row) {
+			$id    = Row::int($row, 'cluster_id');
+			$count = Row::int($row, 'records', 0, 0);
+			$out[$id] ??= ['records' => 0, 'floating' => 0];
+			$out[$id]['records'] += $count;
+
+			if (in_array('TIME_FLOAT', ReservationRecord::storedFlags(Row::string($row, 'flags')), true)) {
+				$out[$id]['floating'] += $count;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Cluster-wide job counts by state.
 	 *
 	 * @return array<int, array<string, int>> cluster id => state => jobs

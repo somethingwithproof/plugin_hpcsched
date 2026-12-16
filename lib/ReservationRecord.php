@@ -37,6 +37,15 @@ final readonly class ReservationRecord {
 	}
 
 	/**
+	 * SnapshotRepository stores reservation flags as comma-separated tokens.
+	 *
+	 * @return list<string>
+	 */
+	public static function storedFlags(string $flags): array {
+		return array_map('trim', explode(',', strtoupper($flags)));
+	}
+
+	/**
 	 * Active at.
 	 *
 	 * @param int $time

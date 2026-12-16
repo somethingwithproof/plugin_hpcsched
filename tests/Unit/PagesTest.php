@@ -86,6 +86,35 @@ it('escapes every stored string the health page prints, and shows the token warn
 		->and($html)->toContain('timeout');
 });
 
+it('warns only about floating reservations from visible complete snapshots', function () {
+	$clock = new FixedClock(100000);
+	$rows  = &$GLOBALS['__hpcsched_db_rows'];
+	$base  = $rows['FROM plugin_hpcsched_cluster'][0];
+	$rows['FROM plugin_hpcsched_cluster'] = [];
+
+	foreach (['demo', 'hidden', 'stale', 'failed', 'short', 'edited', 'disabled', 'uncollected'] as $index => $name) {
+		$id = $index + 1;
+		$rows['FROM plugin_hpcsched_cluster'][] = [
+			'id' => $id, 'name' => $name, 'host_id' => $name === 'hidden' ? 11 : 12,
+			'admin_state' => $name === 'disabled' ? 'disabled' : 'enabled',
+			'collect_reservations' => (int) ($name !== 'uncollected'),
+			'updated_at' => $name === 'edited' ? 99995 : 5,
+		] + $base;
+		$rows['FROM plugin_hpcsched_section'][] = [
+			'cluster_id' => $id, 'section' => 'reservations', 'state' => $name === 'failed' ? 'failed' : 'completed',
+			'observed_at' => $name === 'stale' ? 99000 : 99990, 'collect_interval' => 60,
+			'records' => $name === 'short' ? 5 : 4,
+		];
+		foreach (['TIME_FLOAT', 'MAINT,TIME_FLOAT', 'NO_TIME_FLOAT', 'MAINT,DAILY'] as $flags) {
+			$rows['FROM plugin_hpcsched_reservation'][] = ['cluster_id' => $id, 'flags' => $flags, 'records' => 1];
+		}
+	}
+
+	$html = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access(12), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false))))->render());
+	expect(substr_count($html, 'TIME_FLOAT'))->toBe(1)
+		->and($html)->toContain('<td>demo</td><td>Reservations (TIME_FLOAT) × 2</td>');
+});
+
 it('shows zero as zero and an unusable value as a dash on the overview', function () {
 	$clock = new FixedClock(100000);
 	$html  = hpcsched_render(fn () => (new OverviewPage(new ClusterRepository(false, $clock), new ViewRepository(false), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access()))->render());

@@ -383,15 +383,11 @@ final class MaintSynchronizer {
 		return null;
 	}
 
-	/**
-	 * Check whether maint reservation.
-	 *
-	 * @param string $flags
-	 * @return bool
-	 */
+	/** Floating reservations have no fixed window. Keep the documented MAINTENANCE alias. */
 	private static function isMaintReservation(string $flags): bool {
-		$upper = strtoupper($flags);
+		$tokens = ReservationRecord::storedFlags($flags);
 
-		return str_contains($upper, 'MAINT') || str_contains($upper, 'MAINTENANCE');
+		return !in_array('TIME_FLOAT', $tokens, true)
+			&& (in_array('MAINT', $tokens, true) || in_array('MAINTENANCE', $tokens, true));
 	}
 }
