@@ -366,6 +366,65 @@ function hpcsched_maint_fixture(FixedClock $clock, int $horizon = MaintSynchroni
 	return $sync;
 }
 
+it('applies the selected states without filtering active reservations', function (string $states, array $expected) {
+	$now = time();
+	hpcsched_maint_fixture(new FixedClock($now));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$rows['FROM plugin_hpcsched_section'] = hpcsched_maint_sections($now, 5, 1);
+	$rows['FROM plugin_hpcsched_reservation'][0]['end_time'] = $now + 7200;
+	$rows['FROM plugin_hpcsched_maint_link'] = [];
+	$rows['FROM plugin_hpcsched_node '] = [
+		['name' => 'n01', 'state' => 'drained', 'raw_state' => 'IDLE+DRAIN'],
+		['name' => 'n02', 'state' => 'down', 'raw_state' => 'DOWN+DRAIN'],
+		['name' => 'n03', 'state' => 'down', 'raw_state' => 'DOWN'],
+		['name' => 'n04', 'state' => 'draining', 'raw_state' => 'ALLOCATED+DRAIN'],
+		['name' => 'n05', 'state' => 'drained', 'raw_state' => 'DOWN+DRAIN'],
+	];
+	foreach ([3, 4, 5] as $id) {
+		$rows['FROM plugin_hpcsched_node_map'][] = ['node_name' => 'n0' . $id, 'host_id' => 10 + $id, 'match_state' => 'confirmed'];
+	}
+
+	$sync = hpcsched_maint_synchronizer($states);
+	$plan = $sync->plan(1);
+	expect(array_column($plan->actions, 'reasonKind', 'nodeName'))->toBe($expected)
+		->and($plan->warnings[0])->toContain('sync-maint --apply --cluster=1 --states=' . $states)
+		->and(hpcsched_maint_writes())->toBe([]);
+
+	$result = $sync->apply(1);
+	expect($result['errors'])->toBe([])
+		->and($result['applied'])->toBe(count($expected))
+		->and(array_column($result['plan']->actions, 'reasonKind', 'nodeName'))->toBe($expected);
+})->with([
+	['drain', ['n01' => 'drain', 'n02' => 'reservation', 'n04' => 'drain']],
+	['down', ['n02' => 'reservation', 'n03' => 'down', 'n05' => 'down']],
+	['drain,down', ['n01' => 'drain', 'n02' => 'reservation', 'n03' => 'down', 'n04' => 'drain', 'n05' => 'down']],
+	['none', ['n02' => 'reservation']],
+]);
+
+it('ends excluded windows only for confirmed devices on a current snapshot', function () {
+	hpcsched_maint_fixture(new FixedClock(time()));
+	$rows = &$GLOBALS['__hpcsched_db_rows'];
+	$sync = hpcsched_maint_synchronizer('drain');
+	$rows['FROM plugin_hpcsched_node '][0] = ['name' => 'n01', 'state' => 'down', 'raw_state' => 'DOWN+DRAIN'];
+	$rows['FROM plugin_hpcsched_node_map'][1]['match_state'] = 'proposed';
+	$rows['FROM plugin_hpcsched_section'][0]['state'] = 'failed';
+	expect($sync->apply(1)['applied'])->toBe(0);
+
+	$rows['FROM plugin_hpcsched_section'][0]['state'] = 'completed';
+	$rows['FROM plugin_hpcsched_node_map'][0]['match_state'] = 'proposed';
+	expect($sync->apply(1)['applied'])->toBe(0)
+		->and(hpcsched_maint_writes())->toBe([]);
+
+	$rows['FROM plugin_hpcsched_node_map'][0]['match_state'] = 'confirmed';
+	$result = $sync->apply(1);
+	expect($result['applied'])->toBe(1)
+		->and(array_column($result['plan']->actions, 'operation', 'scheduleId'))->toBe([501 => 'remove']);
+});
+
+it('rejects unsupported maintenance states before planning', function (string $states) {
+	expect(fn () => hpcsched_maint_synchronizer($states))->toThrow(InvalidArgumentException::class);
+})->with(['', 'DRAIN', 'drain,', 'drain,down,', 'down,drain', 'down,down', 'drain, down', 'none,down', 'all']);
+
 it('leaves unconfirmed windows to expire and skips reservation proposals', function (string $state) {
 	$sync = hpcsched_maint_fixture(new FixedClock(1800000000));
 	$rows = &$GLOBALS['__hpcsched_db_rows'];

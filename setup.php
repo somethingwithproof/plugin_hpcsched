@@ -729,9 +729,10 @@ function hpcsched_config_service(): \Somethingwithproof\Hpcsched\ConfigService {
 /**
  * Maint synchronizer.
  *
+ * @param string $states Node states eligible for maintenance.
  * @return \Somethingwithproof\Hpcsched\MaintSynchronizer
  */
-function hpcsched_maint_synchronizer(): \Somethingwithproof\Hpcsched\MaintSynchronizer {
+function hpcsched_maint_synchronizer(string $states = \Somethingwithproof\Hpcsched\MaintSynchronizer::DEFAULT_STATES): \Somethingwithproof\Hpcsched\MaintSynchronizer {
 	$clock = new \Somethingwithproof\Hpcsched\SystemClock();
 
 	return new \Somethingwithproof\Hpcsched\MaintSynchronizer(
@@ -741,6 +742,7 @@ function hpcsched_maint_synchronizer(): \Somethingwithproof\Hpcsched\MaintSynchr
 		new \Somethingwithproof\Hpcsched\NodeMatcher(),
 		$clock,
 		pollerInterval: hpcsched_poller_interval(),
+		states: $states,
 	);
 }
 
