@@ -57,6 +57,16 @@ final class NodeMapRepository {
 	}
 
 	/**
+	 * A failed collection retains its old rows. Use the section records
+	 * shared with the graph inputs to decide whether those rows are usable.
+	 *
+	 * @return array<string, SectionRecord>
+	 */
+	public function sections(int $clusterId): array {
+		return (new SeriesRepository($this->connection))->sections($clusterId);
+	}
+
+	/**
 	 * Load stored snapshot nodes for a cluster.
 	 *
 	 * @return list<array{name: string, hostname: string, address: string, state: string, raw_state: string, reason: string}>

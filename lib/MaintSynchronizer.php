@@ -41,6 +41,7 @@ final class MaintSynchronizer {
 	 * @param NodeMatcher $matcher
 	 * @param Clock $clock
 	 * @param int $drainHorizon
+	 * @param int $pollerInterval
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -49,6 +50,7 @@ final class MaintSynchronizer {
 		private readonly NodeMatcher $matcher,
 		private readonly Clock $clock,
 		private readonly int $drainHorizon = self::DEFAULT_DRAIN_HORIZON,
+		private readonly int $pollerInterval = 0,
 	) {
 	}
 
@@ -69,16 +71,36 @@ final class MaintSynchronizer {
 			? array_values(array_filter([$this->clusters->get($clusterId)]))
 			: $this->clusters->all();
 
-		$now     = $this->clock->now();
-		$actions = [];
+		$now       = $this->clock->now();
+		$evaluator = new FreshnessEvaluator($this->clock);
+		$actions   = [];
 
 		foreach ($clusters as $cluster) {
 			if (!$cluster->enabled()) {
 				continue;
 			}
 
+			// A failed read leaves the old rows in place. Check the full
+			// sections before filtering, including empty and unchanged reads.
+			$sections     = $this->nodeMaps->sections($cluster->id);
 			$nodes        = $this->nodeMaps->clusterNodes($cluster->id);
-			$reservations = $this->nodeMaps->clusterReservations($cluster->id);
+			$reservations = $cluster->reservations ? $this->nodeMaps->clusterReservations($cluster->id) : [];
+			$required     = $cluster->reservations ? [Section::Nodes, Section::Reservations] : [Section::Nodes];
+
+			foreach ($required as $section) {
+				$record = $sections[$section->value] ?? null;
+				$count  = $section === Section::Nodes ? count($nodes) : count($reservations);
+
+				// Like SlurmBackend, require a read after the last controller
+				// edit. An uncertain snapshot cannot renew or remove a window.
+				if ($record === null || $record->records !== $count || $record->observedAt <= $cluster->updatedAt
+					|| !ClusterValues::usable($cluster, $sections, $section, $evaluator, $this->pollerInterval)) {
+					$warnings[] = sprintf('Cluster %s has a stale, unavailable or incomplete %s section. Skipping maintenance changes for this cluster.', $cluster->name, $section->value);
+
+					continue 2;
+				}
+			}
+
 			$savedMaps    = $this->nodeMaps->mappings($cluster->id);
 			$autoMatches  = $this->matcher->match($nodes, $hosts);
 			$ownedLinks   = $this->maint->linksForCluster($cluster->id);
@@ -176,14 +198,18 @@ final class MaintSynchronizer {
 						endTime: $desired['end'],
 					);
 				} else {
-					$link       = $ownedLinks[$name];
-					$hostMoved  = $link['host_id'] !== $hostId;
-					$needsRenew = $link['end_time'] < ($now + self::RENEW_MARGIN) && $desired['end'] > $link['end_time'];
-					$changed    = $hostMoved
+					$link = $ownedLinks[$name];
+					// A renewal margin must never extend a window or hide
+					// a shortened window, even when the change is small.
+					$reserved = $desired['kind'] === 'reservation';
+					$start    = $reserved ? $desired['start'] : min($link['start_time'], $desired['start']);
+					$end      = $desired['end'];
+					$changed  = $link['host_id'] !== $hostId
 						|| $link['reason_kind'] !== $desired['kind']
 						|| $link['source_ref'] !== $desired['ref']
-						|| abs($link['end_time'] - $desired['end']) > self::RENEW_MARGIN
-						|| $needsRenew;
+						|| ($reserved && ($link['start_time'] !== $start || $link['end_time'] > $end))
+						|| abs($link['end_time'] - $end) > self::RENEW_MARGIN
+						|| ($link['end_time'] < $now + self::RENEW_MARGIN && $end > $link['end_time']);
 
 					if ($changed) {
 						$actions[] = new MaintAction(
@@ -193,8 +219,8 @@ final class MaintSynchronizer {
 							hostId: $hostId,
 							reasonKind: $desired['kind'],
 							sourceRef: $desired['ref'],
-							startTime: min($link['start_time'], $desired['start']),
-							endTime: max($desired['end'], $now + self::RENEW_MARGIN),
+							startTime: $start,
+							endTime: $end,
 							scheduleId: $link['schedule_id'],
 						);
 					}
@@ -297,7 +323,7 @@ final class MaintSynchronizer {
 				'kind'  => 'reservation',
 				'ref'   => $reservation['name'],
 				'start' => $reservation['start'],
-				'end'   => $reservation['end'],
+				'end'   => min($reservation['end'], $now + $this->drainHorizon),
 			];
 		}
 
