@@ -1,4 +1,4 @@
-<!-- Source: README.md; SHA256: 1856c010c4adf9d9786cc7c8605b7ac9cac6ef1469f64fa25079278868e016a0 -->
+<!-- Source: README.md; SHA256: 2fe3e8a77f158a0e1f0dadfba22a753c24241d47acdd9851a7711f321d6eecb7 -->
 
 <!-- translations:start -->
 [English](../../../README.md) | [简体中文](README.md) | [हिन्दी](../hi-IN/README.md) | [Español (España)](../es-ES/README.md) | [Español (Latinoamérica)](../es-419/README.md) | [العربية (السعودية)](../ar-SA/README.md) | [Afrikaans](../af-ZA/README.md) | [አማርኛ](../am-ET/README.md) | [العربية (مصر)](../ar-EG/README.md) | [العربية (المغرب)](../ar-MA/README.md) | [Български](../bg-BG/README.md) | [বাংলা](../bn-BD/README.md) | [Bosanski](../bs-BA/README.md) | [Deutsch](../de-DE/README.md) | [Ελληνικά](../el-GR/README.md) | [فارسی](../fa-IR/README.md) | [Filipino](../fil-PH/README.md) | [Français](../fr-FR/README.md) | [Français (Maroc)](../fr-MA/README.md) | [Français (Sénégal)](../fr-SN/README.md) | [Hausa](../ha-NG/README.md) | [עברית](../he-IL/README.md) | [Hrvatski](../hr-HR/README.md) | [Bahasa Indonesia](../id-ID/README.md) | [Igbo](../ig-NG/README.md) | [Italiano](../it-IT/README.md) | [日本語](../ja-JP/README.md) | [ქართული](../ka-GE/README.md) | [한국어](../ko-KR/README.md) | [Latviešu](../lv-LV/README.md) | [Malagasy](../mg-MG/README.md) | [मराठी](../mr-IN/README.md) | [Bahasa Melayu](../ms-MY/README.md) | [Nederlands](../nl-NL/README.md) | [Polski](../pl-PL/README.md) | [Português (Brasil)](../pt-BR/README.md) | [Português (Portugal)](../pt-PT/README.md) | [Русский](../ru-RU/README.md) | [Kinyarwanda](../rw-RW/README.md) | [Soomaali](../so-SO/README.md) | [Српски](../sr-RS/README.md) | [Svenska](../sv-SE/README.md) | [Kiswahili](../sw-KE/README.md) | [தமிழ்](../ta-IN/README.md) | [తెలుగు](../te-IN/README.md) | [ไทย](../th-TH/README.md) | [Türkçe](../tr-TR/README.md) | [Українська](../uk-UA/README.md) | [اردو](../ur-PK/README.md) | [Tiếng Việt](../vi-VN/README.md) | [isiXhosa](../xh-ZA/README.md) | [Yorùbá](../yo-NG/README.md) | [繁體中文](../zh-TW/README.md) | [isiZulu](../zu-ZA/README.md)
@@ -10,11 +10,13 @@
 
 > **状态：开发中，尚未发布。** 本分支实现了插件基础框架、集群和分区图表、等待原因分类、Slurm 计算节点与 Cacti 设备的匹配、可选启用的 Cacti Maint 窗口同步、账户级公平份额汇总、远程数据采集器执行与复制、配置即代码（CasC）及运维 CLI，以及 Cacti 生态挂钩（CasC、Doctor 和 MCP / Abilities API v2）。测试套件覆盖合成 Slurm 命令与 `slurmrestd` 响应，CI 也在容器中运行并测试了一个真实的六节点 Slurm 集群。测试通过 Cacti 主轮询器回放样例数据，验证 Thold 的排队作业告警、恢复状态、读取器停止后的数据过期告警，以及 Maint 对通知的抑制。读取器尚未在生产集群中运行，远程轮询器上的通知抑制也尚未验证。
 
+> [升级](../../INSTALL.md#upgrade)前暂停 `sync-maint`。恢复运行前，请对照设备清单核查已确认的节点与设备映射关系。新任务建议使用 `--states=drain`。现有任务仍可省略 `--states`。
+
 这是一个独立项目，与 Cacti 项目没有隶属关系。
 
 ## 已实现功能
 
-- **生命周期与数据库模式（v4 · [`plugin_hpcsched_maint_audit`](../../INSTALL.md#verify-maintenance-history)）**：支持安装、幂等升级、卸载（默认保留插件表），最低要求 PHP 8.2，同时保证入口文件可在 PHP 8.0 上解析。v3 模式在集群、运行记录、分段、作业计数、节点计数、节点、分区、预留和份额表之外，新增了 `plugin_hpcsched_node_map` 和 `plugin_hpcsched_maint_link`。
+- **生命周期与数据库模式（v5 · [`device_identity`](../../INSTALL.md#stored-data-and-rollback) · [`plugin_hpcsched_maint_audit`](../../INSTALL.md#verify-maintenance-history)）**：支持安装、幂等升级、卸载（默认保留插件表），最低要求 PHP 8.2，同时保证入口文件可在 PHP 8.0 上解析。v3 模式在集群、运行记录、分段、作业计数、节点计数、节点、分区、预留和份额表之外，新增了 `plugin_hpcsched_node_map` 和 `plugin_hpcsched_maint_link`。
 - **主采集器与远程采集器上的只读 Slurm 采集**：`poller_bottom` 会在每个采集器（`poller_id`）上为分配给它的已启用集群在后台启动 `poller_hpcsched.php --cluster=N`。每次运行通过客户端命令（带 `--json` 的 `squeue`、`scontrol`、`sshare`）或经由 HTTPS 的 `slurmrestd`（允许回环地址 HTTP 并给出健康警告）为每个集群采集一份缓存快照。`INFO` 声明了 `remote_collect:1, remote_poller:1`，`replicate_out` 会将不含机密的 `plugin_hpcsched_cluster` 定义复制到远程采集器（`poller_id >= 2`）；令牌文件内容绝不会被读取用于复制或被同步。
 - **Cacti 模板与集群图表**：附带设备、数据和图表模板（`templates/hpcsched-templates.xml`）以及分区脚本服务器数据查询（`scripts/ss_hpcsched_cluster.php`、`scripts/ss_hpcsched_partitions.php`）。经管理员确认后，为每个集群创建或映射一个 Cacti 设备，生成按状态统计的作业、按原因家族统计的等待作业、按状态统计的节点、CPU、利用率（集群级及各分区级）以及快照年龄图表。
 - **Slurm 节点到设备的匹配与 Cacti Maint 同步**：四层线性时间匹配器（`NodeMatcher`）将 Slurm 计算节点映射到现有 Cacti `host` 记录（精确主机名、精确地址、精确描述/别名，或非 IP 名称的首个 DNS 标签），对于多重匹配或重复认领同一设备的情况会标记为 `ambiguous` 而非猜测。`HostList::expand()` 可展开 Slurm 预留主机列表（最多 10,000 个节点）。`MaintSynchronizer` 会为处于 `DRAIN`、`DRAINING`、`DOWN` 或活动 `MAINT`/`MAINTENANCE` 预留中的已映射节点创建、续期和移除由插件持有并在 `plugin_hpcsched_maint_link` 中跟踪的一次性 Cacti Maint 计划，且不会修改管理员手动创建的 Maint 计划。
@@ -97,7 +99,8 @@ php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php validate --file=PATH [--for
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php plan --file=PATH [--format=yaml|xml]
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php apply --file=PATH --confirm=PLAN_HASH [--format=yaml|xml]
 php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php health [--format=text|json]
-php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--format=text|json]
+php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php map-nodes --cluster=ID [--retire=OLD_NAME] [--confirm=PLAN_HASH] [--format=text|json]
+php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php sync-maint [--dry-run | --apply] [--cluster=ID] [--states=drain|down|drain,down|none] [--format=text|json]
 ```
 
 - `export` 以 `0600` 权限创建新文件（或输出到标准输出），并将配置中的 `token_file` 路径替换为 `[REDACTED]`。`plan` 和 `apply` 拒绝内联 `jwt`、`secret` 和 `password` 字段，并在传入 `[REDACTED]` 时保留现有的本地 `token_file` 路径。`apply` 需要精确传入 `plan` 输出的 `--confirm=PLAN_HASH`。
