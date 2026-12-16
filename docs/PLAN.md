@@ -407,6 +407,8 @@ Dependencies come in through constructors. Interfaces exist only at real boundar
 
 ## Storage, jobs, upgrades, and recovery
 
+The [installation guide](INSTALL.md) covers archive verification, the first scheduler snapshot and upgrade checks.
+
 Plugin tables hold cluster settings, the latest snapshot, mappings, maintenance ownership and audit, and health. They are created and upgraded with Cacti's tracked plugin table API, and the stored version changes only after a migration succeeds. The reader runs from `poller_bottom` through `exec_background()` as one `register_process_start()` process per cluster, with a time budget. A snapshot is written in one transaction; sections that failed keep their previous data marked stale.
 
 Disabling the plugin stops jobs and leaves devices, graphs, and Maint schedules in place. Uninstalling offers an export, asks whether to drop plugin tables (milestone 2: a "keep tables on uninstall" setting, on by default, and a JSON export of the cluster registry on the clusters page) and whether to delete plugin-created devices, never deletes devices that existed before, and ends or expires the plugin's Maint schedules. The scheduler is never touched. A restore test is part of release qualification.

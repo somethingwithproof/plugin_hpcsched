@@ -1,0 +1,146 @@
+# Install and check HPC Scheduler
+
+This is a development build. Start on a staging instance of Cacti 1.2.31
+or later with PHP 8.2 or later for the web server, CLI and poller. The
+Slurm adapters target 25.05, 25.11 and 26.05. See the
+[compatibility table](../README.md#requirements-and-compatibility) for
+the differences in test coverage.
+
+## Prepare a package
+
+From a clean plugin checkout, select the intended commit and run these
+commands with Git, tar, GNU gettext and Python 3.9 or later. The archive
+contains committed files only. Record the commit alongside the archive
+because development builds can share the same version in `INFO`.
+
+```sh
+revision=$(git rev-parse --verify HEAD)
+preview=$(mktemp -d)
+git archive --prefix=hpcsched/ -o "$preview/hpcsched.tar" "$revision"
+tar -xf "$preview/hpcsched.tar" -C "$preview"
+(cd "$preview/hpcsched" && sh locales/build_gettext.sh --check)
+```
+
+Continue only if the check reports an up-to-date template and complete
+compiled catalogs. On a fresh install, copy the extracted `hpcsched`
+directory to `plugins/hpcsched` under the Cacti root on the main server
+and each assigned collector. Confirm that `plugins/hpcsched/INFO` exists.
+The installer needs to write the partition query to
+`resource/script_server/` under the Cacti root.
+
+## Check the installation before connecting Slurm
+
+1. In the Cacti console, open **Configuration > Plugins**, then install
+   and enable **HPC Scheduler**. Give the administrator the HPC Scheduler
+   Admin realm. See [access roles](../README.md#access-roles) for
+   operators and viewers.
+2. From the Cacti root, run the following as the poller account.
+
+   ```sh
+   php plugins/hpcsched/cli/hpcsched.php health --format=json
+   ```
+
+   On a new installation expect `schema_current` to be `true`,
+   `summary.clusters` to be `0` and `clusters` to be an empty list.
+   The command reads stored state. It does not contact Slurm or open a
+   token file. Review `warnings` even on exit 0. A failing report exits 1.
+3. Open **Management > HPC Scheduler Health**. Check the template and
+   partition query installation separately. If the query could not be
+   installed, correct the directory permissions or resolve a conflicting
+   file before retrying from the health page.
+
+## Collect the first snapshot
+
+Use a dedicated Slurm identity with no administrator or operator role.
+Review [account visibility and token rotation](../README.md#security-least-privilege-and-token-files)
+with the Slurm administrator. Private data settings can hide jobs or nodes.
+
+In **Configuration > Settings > HPC Scheduler**, prepare one transport.
+
+- **Client commands.** Install the site's Slurm client package on the
+  assigned poller. Set the absolute paths to `squeue` and `scontrol`,
+  plus `sshare` if collecting account shares. Check that the poller user
+  can run `squeue --all` and `scontrol show partition` for this cluster.
+  Supply the absolute `slurm.conf` path when adding the cluster if the
+  poller default points elsewhere.
+- **slurmrestd.** Use the site's HTTPS endpoint. Allow its host and port
+  if a host list is configured. Set **Token File Directories** and place
+  the token file in an allowed directory on the poller. Use a regular
+  file owned by the poller account with mode `0600` and no symbolic links.
+  Enter its absolute path and the endpoint URL on the cluster form.
+  Rotate the file atomically before expiry.
+
+In **Management > HPC Clusters**, add one enabled cluster. Choose the
+poller with access to the scheduler and the configured transport. Choose
+an interval at least as long as the poller cycle. Leave optional
+reservations and shares off for the first check.
+
+### Set the token path on a remote REST collector
+
+Skip this step for the main poller or client commands. Replication
+creates the remote cluster with an empty token path and preserves local
+paths on subsequent updates. Wait for replication and confirm the cluster
+and its poller ID in the remote health report.
+
+On the remote collector, check that the CLI uses its local Cacti database
+and that **Token File Directories** includes the local token directory.
+From the Cacti root, export to a private directory outside the web root.
+
+```sh
+config_dir=$(mktemp -d)
+file="$config_dir/collector.yaml"
+php plugins/hpcsched/cli/hpcsched.php export --file="$file"
+```
+
+In that cluster's YAML entry, add `token_file: /etc/cacti/hpcsched/pilot.jwt`
+at the same indentation as `rest_url`. Use this collector's absolute path.
+If the field already contains `[REDACTED]`, replace it only to change
+the local path. Keep token contents out of the export.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php validate --file="$file"
+php plugins/hpcsched/cli/hpcsched.php plan --file="$file"
+```
+
+Proceed only if validation passes and the plan updates the expected
+cluster alone. Replace `PLAN_HASH` with the value printed by that plan.
+
+```sh
+php plugins/hpcsched/cli/hpcsched.php apply --file="$file" --confirm=PLAN_HASH
+```
+
+Run the local health command again. Confirm that `has_token_file` is
+`true` for this cluster. This checks only that a path is set. Remove the
+temporary export and its directory after verification.
+
+### Verify collection
+
+Wait for collection or run the reader on that poller as the poller user.
+Replace `1` with the cluster's `id` from the health report.
+
+```sh
+php plugins/hpcsched/poller_hpcsched.php --cluster=1
+php plugins/hpcsched/cli/hpcsched.php health --format=json
+```
+
+Check the matching cluster's `poller_id`, `outcome` (`completed`),
+`freshness` (`current`) and `last_success` timestamp. The reader can exit
+0 for a disabled cluster or a different poller. If no new snapshot appears,
+check the assignment and the Cacti log. Compare the queue and partition
+counts with the same account's read-only Slurm view before
+[creating graphs](../README.md#templates-cluster-devices-and-graph-counting).
+Jobs that start and finish between samples can be missed.
+
+The [fixture measurements](PLAN.md#performance) cover up to 10,000 nodes,
+100,000 jobs and eight partitions. Check the device preview for graph
+and data source counts, then measure a poll cycle at your site's load.
+
+## Upgrade
+
+Back up the Cacti database and the previous plugin directory together.
+Record local token paths separately because configuration exports redact
+them. Disable the plugin, let active readers finish, deploy the same
+verified revision to each host and reopen **Plugins** as an administrator.
+Enable the plugin and repeat the health, template and snapshot checks.
+Schema 3 adds node mappings and Maint schedule links. To roll back a
+schema change, restore the matching database and plugin backup together.

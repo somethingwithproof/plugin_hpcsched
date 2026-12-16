@@ -203,6 +203,13 @@ jobs:
       working-directory: cacti
       run: php plugins/hpcsched/tests/bin/php-guard-check.php
 
+    - name: Check health before configuring a scheduler
+      working-directory: cacti
+      shell: bash
+      run: |
+        php plugins/hpcsched/cli/hpcsched.php health --format=json |
+          jq -e '.schema_current == true and .summary.clusters == 0 and .clusters == []'
+
     # Against the minimum supported release only: the 1.2.x branch's
     # docblocks give PDO connections as resources and mistype some
     # parameters, which PHPStan reports at every call site.
@@ -216,6 +223,21 @@ jobs:
     - name: Verify translation template and catalogs
       working-directory: cacti/plugins/hpcsched
       run: sh locales/build_gettext.sh --check
+
+    - name: Verify the installation archive outside the checkout
+      if: matrix.php == '8.2' && matrix.cacti == 'release/1.2.31'
+      working-directory: cacti/plugins/hpcsched
+      shell: bash
+      run: |
+        preview=$(mktemp -d "$RUNNER_TEMP/hpcsched.XXXXXXXX")
+        git archive --prefix=hpcsched/ HEAD | tar -xf - -C "$preview"
+        cd "$preview/hpcsched"
+        test ! -e tests
+        for file in INFO setup.php docs/INSTALL.md cli/hpcsched.php poller_hpcsched.php \
+          templates/hpcsched-templates.xml resource/script_server/hpcsched_partitions.xml; do
+          test -s "$file"
+        done
+        sh locales/build_gettext.sh --check
 
     - name: Run Cacti poller
       working-directory: cacti
