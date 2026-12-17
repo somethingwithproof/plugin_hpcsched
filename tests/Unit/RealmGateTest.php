@@ -299,9 +299,14 @@ describe('page actions', function () {
 	it('refuses create_device without Cacti\'s Devices permission', function () {
 		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'graphs_new.php'], [HPCSCHED_GATE_NEW_HOST]);
 
-		expect(hpcsched_called($result))->not->toContain('api_device_save')
-			->and($result['messages'])->toHaveCount(1)
-			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR);
+		// The text tells this refusal apart from the New Graphs and the
+		// missing-templates refusals, which are errors on the same message id.
+		expect($result['calls'])->toBe([])
+			->and($result['messages'])->toBe([[
+				'id'    => 'hpcsched_device',
+				'text'  => 'The device was not created: you do not have Cacti\'s permission to create devices (Devices).',
+				'level' => MESSAGE_LEVEL_ERROR,
+			]]);
 	});
 
 	it('creates the device with Cacti\'s Devices permission', function () {
