@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Nabura ang cluster at ang naka-cache na snapshot nito. Pinanatili ang device at mga graph nito. Hindi nakipag-ugnayan sa scheduler."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Walang nabago: ang pagdaragdag ng mga cluster graph ay nangangailangan ng pahintulot ng Cacti na gumawa ng mga graph (Mga Bagong Graph)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Hindi nagawa ang device: wala kang pahintulot ng Cacti na gumawa ng mga device (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Nagawa ang device at ang mga graph nito."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Hindi nagawa ang device: may device na ang cluster, binago ito ng iba mula nang buksan ang pahina, o tinanggihan ito ng Cacti. Tingnan ang Cacti log."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Hindi nagawa ang device: may device na ang cluster, binago ito ng iba mula nang buksan ang pahina, itatago ng iyong mga pahintulot sa device ang bagong device, o tinanggihan ito ng Cacti. Tingnan ang Cacti log."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Na-unmap ang cluster. Pinanatili ang device at ang mga graph nito."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Hindi na-reindex ang mga partition: ang pag-reindex ay nangangailangan ng pahintulot ng Cacti para sa Devices o Mga Bagong Graph."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Na-reindex ang mga partition mula sa snapshot."
 
@@ -89,6 +101,10 @@ msgstr "Hindi na-reindex ang mga partition: hindi naka-install ang data query ng
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Hindi na-reindex ang mga partition: walang device ang cluster, o hindi na umiiral ang device nito."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Hindi na-install ang mga template: wala kang pahintulot ng Cacti na mag-import ng mga template (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Gumawa ng Device"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Wala kang pahintulot ng Cacti na gumawa ng mga device (Devices). Mag-map na lang ng umiiral na device, o humingi ng tulong sa isang administrator."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "O mag-map ng kasalukuyang device"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "I-map ang Device"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ang paggawa, pag-map, o pagdaragdag ng mga graph ay nangangailangan ng pahintulot ng Cacti na gumawa ng mga graph (Mga Bagong Graph). Humingi ng tulong sa isang administrator."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Hindi naka-install o hindi napapanahon ang mga template, kaya hindi maka
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "I-install ang mga Template"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Ang pag-install sa mga ito ay nangangailangan ng pahintulot ng Cacti na mag-import ng mga template (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

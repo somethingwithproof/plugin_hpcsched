@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Iklasta kanye ne-snapshot yayo egciniwe kusuliwe. Idivayisi yayo namagrafu ayo kugciniwe. Isihleli asithintwanga."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Akukho okushintshiwe: ukwengeza amagrafu eklasta kudinga imvume ye-Cacti yokudala amagrafu (New Graphs)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Idivayisi ayidalwanga: awunayo imvume ye-Cacti yokudala amadivayisi (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Idivayisi namagrafu ayo kudaliwe."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Idivayisi ayidalwanga: iklasta isivele inayo idivayisi, ishintshwe ngomunye umuntu kusukela kuvulwe ikhasi, noma i-Cacti ikwenqabile. Bheka ilogi ye-Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Idivayisi ayidalwanga: iklasta isivele inayo idivayisi, ishintshwe ngomunye umuntu kusukela kuvulwe ikhasi, izimvume zakho zamadivayisi zingafihla idivayisi entsha, noma i-Cacti ikwenqabile. Bheka ilogi ye-Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Iklasta isusiwe ekumephweni. Idivayisi namagrafu ayo kugciniwe."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Amaphathishini awabekwanga kuhlu kabusha: ukubeka kuhlu kabusha kudinga imvume ye-Cacti ye-Devices noma ye-New Graphs."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Amaphathishini abekwe kuhlu kabusha kusuka ku-snapshot."
 
@@ -89,6 +101,10 @@ msgstr "Amaphathishini awabekwanga kuhlu kabusha: umbuzo wedatha we-HPC Schedule
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Amaphathishini awabekwanga kuhlu kabusha: iklasta ayinayo idivayisi, noma idivayisi yayo ayisekho."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Amathempulethi awafakiwe: awunayo imvume ye-Cacti yokungenisa amathempulethi (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Dala Idivayisi"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Awunayo imvume ye-Cacti yokudala amadivayisi (Devices). Kunalokho mepha idivayisi esekhona, noma ucele umlawuli."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Noma mepha idivayisi ekhona"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "Mepha Idivayisi"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ukudala, ukumepha, noma ukwengeza amagrafu kudinga imvume ye-Cacti yokudala amagrafu (New Graphs). Cela umlawuli."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Amathempulethi awafakiwe noma awawona akamuva, ngakho amadivayisi eklast
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Faka Amathempulethi"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Ukuwafaka kudinga imvume ye-Cacti yokungenisa amathempulethi (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

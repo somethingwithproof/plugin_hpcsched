@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Le cluster et son instantané en cache ont été supprimés. Son équipement et ses graphiques ont été conservés. L'ordonnanceur n'a pas été contacté."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Rien n'a été modifié : l'ajout des graphiques du cluster nécessite l'autorisation Cacti de créer des graphiques (Nouveaux graphiques)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "L'équipement n'a pas été créé : vous n'avez pas l'autorisation Cacti de créer des équipements (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "L'équipement et ses graphiques ont été créés."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "L'équipement n'a pas été créé : le cluster possède déjà un équipement, il a été modifié par quelqu'un d'autre depuis l'ouverture de la page, ou Cacti l'a refusé. Consultez le journal Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "L'équipement n'a pas été créé : le cluster possède déjà un équipement, il a été modifié par quelqu'un d'autre depuis l'ouverture de la page, vos autorisations d'équipement masqueraient le nouvel équipement, ou Cacti l'a refusé. Consultez le journal Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Le cluster a été dissocié. L'équipement et ses graphiques ont été conservés."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Les partitions n'ont pas été réindexées : la réindexation nécessite l'autorisation Cacti pour Devices ou Nouveaux graphiques."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Les partitions ont été réindexées à partir de l'instantané."
 
@@ -89,6 +101,10 @@ msgstr "Les partitions n'ont pas été réindexées : la requête de données HP
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Les partitions n'ont pas été réindexées : le cluster n'a pas d'équipement, ou son équipement n'existe plus."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Les modèles n'ont pas été installés : vous n'avez pas l'autorisation Cacti d'importer des modèles (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Créer un équipement"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Vous n'avez pas l'autorisation Cacti de créer des équipements (Devices). Associez plutôt un équipement existant, ou demandez à un administrateur."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Ou associer un équipement existant"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "Associer un équipement"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Créer, associer ou ajouter des graphiques nécessite l'autorisation Cacti de créer des graphiques (Nouveaux graphiques). Demandez à un administrateur."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Les modèles ne sont pas installés ou ne sont pas à jour ; les équipe
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Installer les modèles"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Leur installation nécessite l'autorisation Cacti d'importer des modèles (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

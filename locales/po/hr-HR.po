@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Klaster i njegova predmemorirana snimka su izbrisani. Njegov uređaj i grafovi su zadržani. Rasporednik nije kontaktiran."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Ništa nije izmijenjeno: dodavanje grafova klastera zahtijeva dopuštenje sustava Cacti za stvaranje grafova (Novi grafovi)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Uređaj nije stvoren: nemate dopuštenje sustava Cacti za stvaranje uređaja (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Uređaj i njegovi grafovi su stvoreni."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Uređaj nije stvoren: klaster već ima uređaj, netko drugi ga je promijenio od otvaranja stranice ili ga je Cacti odbio. Provjerite dnevnik Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Uređaj nije stvoren: klaster već ima uređaj, netko drugi ga je promijenio od otvaranja stranice, vaša dopuštenja za uređaje sakrila bi novi uređaj ili ga je Cacti odbio. Provjerite dnevnik Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Pridruživanje klastera je uklonjeno. Uređaj i njegovi grafovi su zadržani."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Particije nisu ponovno indeksirane: ponovno indeksiranje zahtijeva dopuštenje sustava Cacti za Devices ili Novi grafovi."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Particije su ponovno indeksirane iz snimke."
 
@@ -89,6 +101,10 @@ msgstr "Particije nisu ponovno indeksirane: upit podataka za HPC Scheduler nije 
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Particije nisu ponovno indeksirane: klaster nema uređaj ili taj uređaj više ne postoji."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Predlošci nisu instalirani: nemate dopuštenje sustava Cacti za uvoz predložaka (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Stvori uređaj"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Nemate dopuštenje sustava Cacti za stvaranje uređaja (Devices). Umjesto toga pridružite postojeći uređaj ili zamolite administratora."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Ili pridruži postojeći uređaj"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "Pridruži uređaj"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Stvaranje, pridruživanje ili dodavanje grafova zahtijeva dopuštenje sustava Cacti za stvaranje grafova (Novi grafovi). Zamolite administratora."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Predlošci nisu instalirani ili nisu ažurni, stoga se uređaji klastera
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Instaliraj predloške"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Njihova instalacija zahtijeva dopuštenje sustava Cacti za uvoz predložaka (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

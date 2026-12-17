@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Klustret och dess cachelagrade ögonblicksbild togs bort. Dess enhet och grafer behölls. Schemaläggaren kontaktades inte."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Inget ändrades: för att lägga till klustrets grafer krävs Cactis behörighet att skapa grafer (Nya grafer)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Enheten skapades inte: du har inte Cactis behörighet att skapa enheter (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Enheten och dess grafer skapades."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Enheten skapades inte: klustret har redan en enhet, det ändrades av någon annan sedan sidan öppnades eller så nekade Cacti åtgärden. Se Cacti-loggen."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Enheten skapades inte: klustret har redan en enhet, det ändrades av någon annan sedan sidan öppnades, dina enhetsbehörigheter skulle dölja den nya enheten eller så nekade Cacti åtgärden. Se Cacti-loggen."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Klustrets mappning togs bort. Enheten och dess grafer behölls."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Partitionerna indexerades inte om: omindexering kräver Cactis behörighet Devices eller Nya grafer."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Partitionerna indexerades om från ögonblicksbilden."
 
@@ -89,6 +101,10 @@ msgstr "Partitionerna indexerades inte om: datafrågan för HPC Scheduler är in
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Partitionerna indexerades inte om: klustret har ingen enhet, eller så finns dess enhet inte längre."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Mallarna installerades inte: du har inte Cactis behörighet att importera mallar (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Skapa enhet"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Du har inte Cactis behörighet att skapa enheter (Devices). Mappa i stället en befintlig enhet eller be en administratör."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Eller mappa en befintlig enhet"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "Mappa enhet"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "För att skapa, mappa eller lägga till grafer krävs Cactis behörighet att skapa grafer (Nya grafer). Be en administratör."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Mallarna är inte installerade eller inte aktuella, så klusterenheter k
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Installera mallar"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "För att installera dem krävs Cactis behörighet att importera mallar (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

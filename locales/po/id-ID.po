@@ -39,12 +39,20 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Klaster beserta snapshot temboloknya telah dihapus. Perangkat dan grafiknya tetap dipertahankan. Penjadwal tidak dihubungi."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Tidak ada yang diubah: menambahkan grafik klaster memerlukan izin Cacti untuk membuat grafik (Grafik Baru)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Perangkat tidak dibuat: Anda tidak memiliki izin Cacti untuk membuat perangkat (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Perangkat dan grafiknya telah dibuat."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Perangkat tidak dibuat: klaster sudah memiliki perangkat, telah diubah oleh orang lain sejak halaman dibuka, atau Cacti menolaknya. Lihat log Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Perangkat tidak dibuat: klaster sudah memiliki perangkat, telah diubah oleh orang lain sejak halaman dibuka, izin perangkat Anda akan menyembunyikan perangkat baru, atau Cacti menolaknya. Lihat log Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +79,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Pemetaan klaster telah dilepas. Perangkat dan grafiknya tetap dipertahankan."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Partisi tidak diindeks ulang: pengindeksan ulang memerlukan izin Cacti untuk Devices atau Grafik Baru."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Partisi telah diindeks ulang dari snapshot."
 
@@ -89,6 +101,10 @@ msgstr "Partisi tidak diindeks ulang: kueri data HPC Scheduler belum diinstal. I
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Partisi tidak diindeks ulang: klaster tidak memiliki perangkat, atau perangkatnya sudah tidak ada."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Templat tidak diinstal: Anda tidak memiliki izin Cacti untuk mengimpor templat (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -332,12 +348,20 @@ msgid "Create Device"
 msgstr "Buat Perangkat"
 
 #: lib/ClustersPage.php
+msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
+msgstr "Anda tidak memiliki izin Cacti untuk membuat perangkat (Devices). Petakan perangkat yang sudah ada, atau minta administrator."
+
+#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Atau petakan perangkat yang sudah ada"
 
 #: lib/ClustersPage.php
 msgid "Map Device"
 msgstr "Petakan Perangkat"
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Membuat, memetakan, atau menambahkan grafik memerlukan izin Cacti untuk membuat grafik (Grafik Baru). Minta administrator."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
@@ -532,6 +556,10 @@ msgstr "Templat belum diinstal atau tidak mutakhir, sehingga perangkat klaster t
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Instal Templat"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Menginstalnya memerlukan izin Cacti untuk mengimpor templat (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"
