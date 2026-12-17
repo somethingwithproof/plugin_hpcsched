@@ -173,7 +173,9 @@ final class ClustersPage {
 
 			if (!$this->createGraphs) {
 				print '<tr><td><em>' . html_escape($this->noGraphsText()) . '</em></td></tr>';
-			} elseif (!$this->createDevices) {
+			}
+
+			if (!$this->createDevices) {
 				print '<tr><td><em>' . html_escape($this->noDevicesText()) . '</em></td></tr>';
 			}
 
@@ -203,13 +205,13 @@ final class ClustersPage {
 
 		if (!$this->createGraphs) {
 			print '<tr><td><em>' . html_escape($this->noGraphsText()) . '</em></td></tr>';
-			html_end_box();
-
-			return;
 		}
 
 		if (!$this->createDevices) {
 			print '<tr><td><em>' . html_escape($this->noDevicesText()) . '</em></td></tr>';
+		}
+
+		if (!$this->createGraphs || !$this->createDevices) {
 			html_end_box();
 
 			return;
@@ -277,8 +279,8 @@ final class ClustersPage {
 	}
 
 	/**
-	 * Why a user who may create graphs is offered no action that adds the
-	 * plugin's data query to a device.
+	 * Why the user is offered no action that adds the plugin's data query
+	 * to a device.
 	 */
 	private function noDevicesText(): string {
 		return __('Creating or mapping a device, or adding its graphs, also needs Cacti\'s permission to change devices (Devices). Ask an administrator.', 'hpcsched');

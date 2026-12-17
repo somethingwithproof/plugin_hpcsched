@@ -294,11 +294,12 @@ describe('page buttons', function () {
 		expect(str_contains($html, 'value="attach_device"'))->toBe($devices && $graphs)
 			->and(str_contains($html, 'value="unmap_device"'))->toBeTrue()
 			->and(str_contains($html, 'permission to create graphs'))->toBe(!$graphs)
-			->and(str_contains($html, 'permission to change devices'))->toBe($graphs && !$devices);
+			->and(str_contains($html, 'permission to change devices'))->toBe(!$devices);
 	})->with([
 		'with both'              => [true, true],
 		'without host.php'       => [false, true],
 		'without graphs_new.php' => [true, false],
+		'with neither'           => [false, false],
 	]);
 
 	it('offers Reindex Partitions only to users with Cacti\'s Devices or New Graphs permission', function (bool $devices, bool $graphs) {
