@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Kooxda (cluster) iyo sawirkeeda kaydsan (snapshot) waa la tirtiray. Aaladdeeda iyo garaafyadeeda waa la hayay. Jadwal-sameeyaha lama xiriirin."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Wax lama beddelin: ku darista garaafyada kooxda waxay u baahan tahay ogolaanshaha Cacti ee abuurista garaafyada (Garaafyada Cusub)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Aaladda lama abuurin: ma haysatid ogolaanshaha Cacti ee abuurista aaladaha (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Wax lama beddelin: ku xirista aalad ama ku darista garaafyadeeda waxay u baahan tahay ogolaanshaha Cacti ee beddelidda aaladaha (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Aaladda iyo garaafyadeeda waa la abuuray."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Aaladda lama abuurin: kooxda (cluster) horay ayay u leedahay aalad, waxaa beddelay qof kale tan iyo markii bogga la furay, ama Cacti ayaa diiday. Eeg diiwaanka Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Aaladda lama abuurin: kooxda (cluster) horay ayay u leedahay aalad, waxaa beddelay qof kale tan iyo markii bogga la furay, ogolaanshahaaga aaladaha ayaa qarin lahaa aaladda cusub, ama Cacti ayaa diiday. Eeg diiwaanka Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Kooxda (cluster) waa laga furay xiriirka. Aaladda iyo garaafyadeeda waa la hayay."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Qaybaha (partitions) dib looma tusmeyn: dib u tusmeynta waxay u baahan tahay ogolaanshaha Cacti ee Devices ama Garaafyada Cusub."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Qaybaha (partitions) dib ayaa looga tusmeeyay sawirka kaydsan (snapshot)."
 
@@ -89,6 +105,10 @@ msgstr "Qaybaha (partitions) dib looma tusmeyn: weydiinta xogta HPC Scheduler la
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Qaybaha (partitions) dib looma tusmeyn: kooxdu (cluster) ma laha aalad, ama aaladdeeda hadda ma jirto."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Qaab-dhismeedyada lama rakibin: ma haysatid ogolaanshaha Cacti ee soo gelinta qaab-dhismeedyada (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Ama ku xir aalad jirta"
 msgid "Map Device"
 msgstr "Ku Xir Aaladda"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Abuurista, ku xirista, ama ku darista garaafyada waxay u baahan tahay ogolaanshaha Cacti ee abuurista garaafyada (Garaafyada Cusub). Weydiiso maamulaha."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Abuurista ama ku xirista aalad, ama ku darista garaafyadeeda, waxay sidoo kale u baahan tahay ogolaanshaha Cacti ee beddelidda aaladaha (Devices). Weydiiso maamulaha."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Qaab-dhismeedyada HPC Scheduler lama rakibin. Ka rakib bogga caafimaadka."
@@ -532,6 +560,10 @@ msgstr "Qaab-dhismeedyada lama rakibin ama ma aha kuwo casri ah, sidaas darteed 
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Rakib Qaab-dhismeedyada"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Rakibiddooda waxay u baahan tahay ogolaanshaha Cacti ee soo gelinta qaab-dhismeedyada (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

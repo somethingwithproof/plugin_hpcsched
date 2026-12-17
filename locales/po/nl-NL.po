@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Het cluster en de opgeslagen momentopname zijn verwijderd. Het apparaat en de grafieken zijn behouden gebleven. Er is geen contact opgenomen met de scheduler."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Er is niets gewijzigd: het toevoegen van de clustergrafieken vereist de machtiging van Cacti om grafieken aan te maken (Nieuwe grafieken)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Het apparaat is niet aangemaakt: u hebt niet de machtiging van Cacti om apparaten aan te maken (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Er is niets gewijzigd: voor het koppelen van een apparaat of het toevoegen van de grafieken ervan is de machtiging van Cacti om apparaten te wijzigen vereist (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Het apparaat en de grafieken zijn aangemaakt."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Het apparaat is niet aangemaakt: het cluster heeft al een apparaat, het is door iemand anders gewijzigd sinds de pagina werd geopend, of Cacti heeft het geweigerd. Raadpleeg het Cacti-logboek."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Het apparaat is niet aangemaakt: het cluster heeft al een apparaat, het is door iemand anders gewijzigd sinds de pagina werd geopend, uw apparaatmachtigingen zouden het nieuwe apparaat verbergen, of Cacti heeft het geweigerd. Raadpleeg het Cacti-logboek."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "De koppeling van het cluster is opgeheven. Het apparaat en de grafieken zijn behouden gebleven."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "De partities zijn niet opnieuw geïndexeerd: voor opnieuw indexeren is de machtiging van Cacti voor Devices of Nieuwe grafieken vereist."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "De partities zijn opnieuw geïndexeerd vanuit de momentopname."
 
@@ -89,6 +105,10 @@ msgstr "De partities zijn niet opnieuw geïndexeerd: de gegevensquery van HPC Sc
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "De partities zijn niet opnieuw geïndexeerd: het cluster heeft geen apparaat, of het apparaat bestaat niet meer."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "De sjablonen zijn niet geïnstalleerd: u hebt niet de machtiging van Cacti om sjablonen te importeren (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Of een bestaand apparaat koppelen"
 msgid "Map Device"
 msgstr "Apparaat koppelen"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Voor het aanmaken, koppelen of toevoegen van grafieken is de machtiging van Cacti om grafieken aan te maken vereist (Nieuwe grafieken). Vraag een beheerder."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Voor het aanmaken of koppelen van een apparaat, of het toevoegen van de grafieken ervan, is ook de machtiging van Cacti om apparaten te wijzigen vereist (Devices). Vraag een beheerder."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "De HPC Scheduler-sjablonen zijn niet geïnstalleerd. Installeer ze vanaf de statuspagina."
@@ -532,6 +560,10 @@ msgstr "De sjablonen zijn niet geïnstalleerd of niet actueel, waardoor geen clu
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Sjablonen installeren"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Voor het installeren ervan is de machtiging van Cacti om sjablonen te importeren vereist (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

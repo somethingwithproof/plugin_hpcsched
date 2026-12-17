@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "An share rukunin da ajiyayyen hoton bayanansa. An riƙe na'urarsa da jadawalansa. Ba a tuntuɓi mai tsara aiki ba."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Ba a canza komai ba: ƙara jadawalan rukunin yana buƙatar izinin Cacti don ƙirƙirar jadawalai (Sabbin Jadawalai)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Ba a ƙirƙiri na'urar ba: ba ka da izinin Cacti don ƙirƙirar na'urori (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Ba a canza komai ba: haɗa na'ura ko ƙara jadawalanta yana buƙatar izinin Cacti don canza na'urori (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "An ƙirƙiri na'urar da jadawalanta."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Ba a ƙirƙiri na'urar ba: rukunin yana da na'ura tuni, wani daban ya canza shi tun lokacin da aka buɗe shafin, ko kuma Cacti ya ƙi shi. Duba rajistar Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Ba a ƙirƙiri na'urar ba: rukunin yana da na'ura tuni, wani daban ya canza shi tun lokacin da aka buɗe shafin, izinin na'urarka zai ɓoye sabuwar na'urar, ko kuma Cacti ya ƙi shi. Duba rajistar Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "An raba haɗin rukunin. An riƙe na'urar da jadawalanta."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Ba a sake tsara fihirisar ɓangarorin ba: sake tsara fihirisa yana buƙatar izinin Cacti na Devices ko Sabbin Jadawalai."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "An sake tsara fihirisar ɓangarorin daga hoton bayanan."
 
@@ -89,6 +105,10 @@ msgstr "Ba a sake tsara fihirisar ɓangarorin ba: ba a girka binciken bayanan HP
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Ba a sake tsara fihirisar ɓangarorin ba: rukunin ba shi da na'ura, ko kuma na'urarsa ba ta wanzu a yanzu."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Ba a girka samfuran ba: ba ka da izinin Cacti don shigo da samfura (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Ko haɗa na'urar da ke akwai"
 msgid "Map Device"
 msgstr "Haɗa Na'ura"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ƙirƙira, haɗawa, ko ƙara jadawalai yana buƙatar izinin Cacti don ƙirƙirar jadawalai (Sabbin Jadawalai). Nemi mai gudanarwa."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ƙirƙira ko haɗa na'ura, ko ƙara jadawalanta, yana kuma buƙatar izinin Cacti don canza na'urori (Devices). Nemi mai gudanarwa."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Ba a girka samfuran HPC Scheduler ba. Girka su daga shafin lafiya."
@@ -532,6 +560,10 @@ msgstr "Ba a girka samfuran ba ko ba su zamani ba, saboda haka ba za a iya ƙir�
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Girka Samfura"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Girka su yana buƙatar izinin Cacti don shigo da samfura (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

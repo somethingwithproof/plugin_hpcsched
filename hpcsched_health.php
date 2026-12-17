@@ -38,6 +38,15 @@ hpcsched_require_post('hpcsched_health.php', array('install_templates'));
 
 $hpcsched_clock     = new \Somethingwithproof\Hpcsched\SystemClock();
 $hpcsched_templates = hpcsched_template_installer();
+// Installing imports templates into Cacti, so it needs Cacti's own Import
+// Templates permission as well as HPC Scheduler Admin.
+$hpcsched_import    = (bool) api_user_realm_auth('templates_import.php');
+
+if (get_nfilter_request_var('action') === 'install_templates' && !$hpcsched_import) {
+	raise_message('hpcsched_templates', __('The templates were not installed: you do not have Cacti\'s permission to import templates (Import Templates).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
+	header('Location: hpcsched_health.php');
+	exit;
+}
 
 if (get_nfilter_request_var('action') === 'install_templates') {
 	$hpcsched_ok = $hpcsched_templates->install();
@@ -57,7 +66,8 @@ top_header();
 	$hpcsched_clock,
 	hpcsched_poller_interval(),
 	hpcsched_device_access(),
-	$hpcsched_templates
+	$hpcsched_templates,
+	$hpcsched_import
 ))->render();
 
 bottom_footer();

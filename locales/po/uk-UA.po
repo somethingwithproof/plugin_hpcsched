@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Кластер і його кешований знімок видалено. Його пристрій і графіки збережено. З планувальником з'єднання не встановлювалося."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Нічого не змінено: для додавання графіків кластера потрібен дозвіл Cacti на створення графіків («Нові графіки»)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Пристрій не створено: у вас немає дозволу Cacti на створення пристроїв (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Нічого не змінено: для прив'язування пристрою або додавання його графіків потрібен дозвіл Cacti на зміну пристроїв (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Пристрій і його графіки створено."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Пристрій не створено: кластер уже має пристрій, його змінив хтось інший після відкриття сторінки, або Cacti відхилив створення. Див. журнал Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Пристрій не створено: кластер уже має пристрій, його змінив хтось інший після відкриття сторінки, ваші дозволи на пристрої приховали б новий пристрій, або Cacti відхилив створення. Див. журнал Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Прив'язку кластера скасовано. Пристрій і його графіки збережено."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Розділи не переіндексовано: для переіндексації потрібен дозвіл Cacti Devices або «Нові графіки»."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Розділи переіндексовано зі знімка."
 
@@ -89,6 +105,10 @@ msgstr "Розділи не переіндексовано: запит дани�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Розділи не переіндексовано: кластер не має пристрою або його пристрій більше не існує."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Шаблони не встановлено: у вас немає дозволу Cacti на імпорт шаблонів (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Або прив'язати наявний пристрій"
 msgid "Map Device"
 msgstr "Прив'язати пристрій"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Для створення, прив'язування або додавання графіків потрібен дозвіл Cacti на створення графіків («Нові графіки»). Попросіть адміністратора."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Для створення або прив'язування пристрою чи додавання його графіків також потрібен дозвіл Cacti на зміну пристроїв (Devices). Попросіть адміністратора."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Шаблони HPC Scheduler не встановлено. Встановіть їх зі сторінки стану."
@@ -532,6 +560,10 @@ msgstr "Шаблони не встановлено або вони застар�
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Установити шаблони"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Для їх встановлення потрібен дозвіл Cacti на імпорт шаблонів (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "క్లస్టర్ మరియు దాని క్యాష్ చేసిన స్నాప్‌షాట్ తొలగించబడ్డాయి. దాని పరికరం మరియు గ్రాఫ్‌లు ఉంచబడ్డాయి. షెడ్యూలర్‌ను సంప్రదించలేదు."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "ఏదీ మార్చబడలేదు: క్లస్టర్ గ్రాఫ్‌లను జోడించడానికి గ్రాఫ్‌లను సృష్టించే Cacti అనుమతి (కొత్త గ్రాఫ్‌లు) అవసరం."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "పరికరం సృష్టించబడలేదు: పరికరాలను సృష్టించే Cacti అనుమతి (Devices) మీకు లేదు."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "ఏదీ మార్చబడలేదు: పరికరాన్ని మ్యాప్ చేయడానికి లేదా దాని గ్రాఫ్‌లను జోడించడానికి పరికరాలను మార్చే Cacti అనుమతి (Devices) అవసరం."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "పరికరం మరియు దాని గ్రాఫ్‌లు సృష్టించబడ్డాయి."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "పరికరం సృష్టించబడలేదు: క్లస్టర్‌లో ఇప్పటికే పరికరం ఉంది, పేజీ తెరిచినప్పటి నుండి దాన్ని వేరొకరు మార్చారు లేదా Cacti దాన్ని తిరస్కరించింది. Cacti లాగ్ చూడండి."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "పరికరం సృష్టించబడలేదు: క్లస్టర్‌లో ఇప్పటికే పరికరం ఉంది, పేజీ తెరిచినప్పటి నుండి దాన్ని వేరొకరు మార్చారు, మీ పరికర అనుమతులు కొత్త పరికరాన్ని దాచిపెడతాయి, లేదా Cacti దాన్ని తిరస్కరించింది. Cacti లాగ్ చూడండి."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "క్లస్టర్ అన్‌మ్యాప్ చేయబడింది. పరికరం మరియు దాని గ్రాఫ్‌లు ఉంచబడ్డాయి."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "విభజనలు మళ్లీ ఇండెక్స్ చేయబడలేదు: మళ్లీ ఇండెక్స్ చేయడానికి Cacti యొక్క Devices లేదా కొత్త గ్రాఫ్‌లు అనుమతి అవసరం."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "స్నాప్‌షాట్ నుండి విభజనలు మళ్లీ ఇండెక్స్ చేయబడ్డాయి."
 
@@ -89,6 +105,10 @@ msgstr "విభజనలు మళ్లీ ఇండెక్స్ చేయ
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "విభజనలు మళ్లీ ఇండెక్స్ చేయబడలేదు: క్లస్టర్‌కు పరికరం లేదు లేదా దాని పరికరం ఇప్పుడు లేదు."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "టెంప్లేట్‌లు ఇన్‌స్టాల్ చేయబడలేదు: టెంప్లేట్‌లను దిగుమతి చేసే Cacti అనుమతి (Import Templates) మీకు లేదు."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "లేదా ఉన్న పరికరాన్ని మ్యాప
 msgid "Map Device"
 msgstr "పరికరాన్ని మ్యాప్ చేయండి"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "గ్రాఫ్‌లను సృష్టించడానికి, మ్యాప్ చేయడానికి లేదా జోడించడానికి గ్రాఫ్‌లను సృష్టించే Cacti అనుమతి (కొత్త గ్రాఫ్‌లు) అవసరం. నిర్వాహకుడిని అడగండి."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "పరికరాన్ని సృష్టించడానికి లేదా మ్యాప్ చేయడానికి, లేదా దాని గ్రాఫ్‌లను జోడించడానికి పరికరాలను మార్చే Cacti అనుమతి (Devices) కూడా అవసరం. నిర్వాహకుడిని అడగండి."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC షెడ్యూలర్ టెంప్లేట్‌లు ఇన్‌స్టాల్ చేయబడలేదు. ఆరోగ్య పేజీ నుండి వాటిని ఇన్‌స్టాల్ చేయండి."
@@ -532,6 +560,10 @@ msgstr "టెంప్లేట్‌లు ఇన్‌స్టాల్ చ�
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "టెంప్లేట్‌లను ఇన్‌స్టాల్ చేయండి"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "వాటిని ఇన్‌స్టాల్ చేయడానికి టెంప్లేట్‌లను దిగుమతి చేసే Cacti అనుమతి (Import Templates) అవసరం."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

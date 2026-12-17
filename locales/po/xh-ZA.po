@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Iklasta kunye ne-snapshot yayo egciniweyo kwi-cache zicinyiwe. Isixhobo sayo kunye neegrafu zayo zigciniwe. Umcwangcisi akazange aqhagamshelwe."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Akukho kutshintshiweyo: ukongeza iigrafu zeklasta kufuna imvume ye-Cacti yokwenza iigrafu (New Graphs)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Isixhobo asenziwanga: awunayo imvume ye-Cacti yokwenza izixhobo (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Akukho kutshintshiweyo: ukunxulumanisa isixhobo okanye ukongeza iigrafu zaso kufuna imvume ye-Cacti yokutshintsha izixhobo (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Isixhobo kunye neegrafu zaso zenziwe."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Isixhobo asenziwanga: iklasta sele inesixhobo, itshintshwe ngomnye umntu ukususela ekuvulweni kwephepha, okanye i-Cacti isalile. Jonga ilogi ye-Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Isixhobo asenziwanga: iklasta sele inesixhobo, itshintshwe ngomnye umntu ukususela ekuvulweni kwephepha, iimvume zakho zezixhobo zinokufihla isixhobo esitsha, okanye i-Cacti isalile. Jonga ilogi ye-Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Iklasta isusiwe kunxulumano. Isixhobo kunye neegrafu zaso zigciniwe."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Izahlulelo aziphindanga zafakwa kwisalathisi: ukuphinda kufakwe kwisalathisi kufuna imvume ye-Cacti ye-Devices okanye ye-New Graphs."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Izahlulelo ziphinde zafakwa kwisalathisi ukusuka kwi-snapshot."
 
@@ -89,6 +105,10 @@ msgstr "Izahlulelo aziphindanga zafakwa kwisalathisi: umbuzo wedatha we-HPC Sche
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Izahlulelo aziphindanga zafakwa kwisalathisi: iklasta ayinasixhobo, okanye isixhobo sayo asisekho."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Iitempleyithi azifakwanga: awunayo imvume ye-Cacti yokungenisa iitempleyithi (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Okanye nxulumanisa isixhobo esikhoyo"
 msgid "Map Device"
 msgstr "Nxulumanisa Isixhobo"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ukwenza, ukunxulumanisa, okanye ukongeza iigrafu kufuna imvume ye-Cacti yokwenza iigrafu (New Graphs). Cela umlawuli."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ukwenza okanye ukunxulumanisa isixhobo, okanye ukongeza iigrafu zaso, kukwafuna imvume ye-Cacti yokutshintsha izixhobo (Devices). Cela umlawuli."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Iitempleyithi ze-HPC Scheduler azifakwanga. Zifake ukusuka kwiphepha lempilo."
@@ -532,6 +560,10 @@ msgstr "Iitempleyithi azifakwanga okanye azikho kwangoku, ngoko izixhobo zeklast
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Faka Iitempleyithi"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Ukuzifaka kufuna imvume ye-Cacti yokungenisa iitempleyithi (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

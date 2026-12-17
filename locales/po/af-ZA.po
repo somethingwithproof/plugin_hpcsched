@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Die kluster en sy gekaste momentopname is geskrap. Sy toestel en grafieke is behou. Die skeduleerder is nie gekontak nie."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Niks is verander nie: om die klustergrafieke by te voeg, vereis Cacti se toestemming om grafieke te skep (Nuwe Grafieke)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Die toestel is nie geskep nie: jy het nie Cacti se toestemming om toestelle te skep nie (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Niks is verander nie: om 'n toestel te koppel of sy grafieke by te voeg, vereis Cacti se toestemming om toestelle te verander (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Die toestel en sy grafieke is geskep."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Die toestel is nie geskep nie: die kluster het reeds 'n toestel, dit is deur iemand anders verander vandat die bladsy oopgemaak is, of Cacti het dit geweier. Sien die Cacti-logboek."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Die toestel is nie geskep nie: die kluster het reeds 'n toestel, dit is deur iemand anders verander vandat die bladsy oopgemaak is, jou toesteltoestemmings sou die nuwe toestel versteek, of Cacti het dit geweier. Sien die Cacti-logboek."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Die kluster is ontkoppel. Die toestel en sy grafieke is behou."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Die partisies is nie herindekseer nie: herindeksering vereis Cacti se Devices- of Nuwe Grafieke-toestemming."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Die partisies is vanuit die momentopname herindekseer."
 
@@ -89,6 +105,10 @@ msgstr "Die partisies is nie herindekseer nie: die HPC Scheduler-datanavraag is 
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Die partisies is nie herindekseer nie: die kluster het geen toestel nie, of sy toestel bestaan nie meer nie."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Die sjablone is nie geïnstalleer nie: jy het nie Cacti se toestemming om sjablone in te voer nie (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Of koppel 'n bestaande toestel"
 msgid "Map Device"
 msgstr "Koppel toestel"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Om grafieke te skep, te koppel of by te voeg, vereis Cacti se toestemming om grafieke te skep (Nuwe Grafieke). Vra 'n administrateur."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Om 'n toestel te skep of te koppel, of sy grafieke by te voeg, vereis ook Cacti se toestemming om toestelle te verander (Devices). Vra 'n administrateur."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Die HPC Scheduler-sjablone is nie geïnstalleer nie. Installeer dit vanaf die gesondheidsbladsy."
@@ -532,6 +560,10 @@ msgstr "Die sjablone is nie geïnstalleer of nie op datum nie, dus kan klusterto
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Installeer sjablone"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Om hulle te installeer, vereis Cacti se toestemming om sjablone in te voer (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Voafafa ny cluster sy ny snapshot voatahiry tao amin'ny cache. Notazonina ny fitaovana sy ny grafikany. Tsy nifandraisana ny scheduler."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Tsy nisy niova: ny fampidirana ny grafikan'ny cluster dia mitaky ny fahazoan-dalana avy amin'ny Cacti hamorona grafika (Grafika Vaovao)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Tsy voaforona ny fitaovana: tsy manana ny fahazoan-dalana avy amin'ny Cacti hamorona fitaovana ianao (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Tsy nisy niova: ny fampifandraisana fitaovana na ny fampidirana ny grafikany dia mitaky ny fahazoan-dalana avy amin'ny Cacti hanova fitaovana (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Voaforona ny fitaovana sy ny grafikany."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Tsy voaforona ny fitaovana: efa manana fitaovana ny cluster, novan'olon-kafa izany hatramin'ny nanokafana ny pejy, na nolavin'ny Cacti izany. Jereo ny firaketana Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Tsy voaforona ny fitaovana: efa manana fitaovana ny cluster, novan'olon-kafa izany hatramin'ny nanokafana ny pejy, hanafina ny fitaovana vaovao ny fahazoan-dalana amin'ny fitaovanao, na nolavin'ny Cacti izany. Jereo ny firaketana Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Tapaka ny fifandraisan'ny cluster. Notazonina ny fitaovana sy ny grafikany."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Tsy naverina nohavaozina ny fanondroana ireo partition: ny fanondroana indray dia mitaky ny fahazoan-dalana avy amin'ny Cacti ho an'ny Devices na Grafika Vaovao."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Naverina nohavaozina ny fanondroana ireo partition avy amin'ny snapshot."
 
@@ -89,6 +105,10 @@ msgstr "Tsy naverina nohavaozina ny fanondroana ireo partition: tsy napetraka ny
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Tsy naverina nohavaozina ny fanondroana ireo partition: tsy manana fitaovana ny cluster, na tsy misy intsony ny fitaovany."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Tsy napetraka ireo modely: tsy manana ny fahazoan-dalana avy amin'ny Cacti hampiditra modely ianao (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Na ampifandraiso amin'ny fitaovana efa misy"
 msgid "Map Device"
 msgstr "Ampifandraiso ny Fitaovana"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ny famoronana, ny fampifandraisana, na ny fampidirana grafika dia mitaky ny fahazoan-dalana avy amin'ny Cacti hamorona grafika (Grafika Vaovao). Angataho ny mpitantana."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ny famoronana na ny fampifandraisana fitaovana, na ny fampidirana ny grafikany, dia mitaky koa ny fahazoan-dalana avy amin'ny Cacti hanova fitaovana (Devices). Angataho ny mpitantana."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Tsy napetraka ireo modely HPC Scheduler. Apetraho avy ao amin'ny pejin'ny fahasalamana izy ireo."
@@ -532,6 +560,10 @@ msgstr "Tsy napetraka na tsy vaovao ireo modely, ka tsy azo foronina ny fitaovan
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Apetraho ireo Modely"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Ny fametrahana azy ireo dia mitaky ny fahazoan-dalana avy amin'ny Cacti hampiditra modely (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

@@ -185,7 +185,9 @@ try {
 
 	// Create the device with its graphs.
 	$provisioner = hpcsched_provisioner();
-	$host_id     = $provisioner->create($clusters->get($cluster_id), true);
+	// The script runs as an administrator: every device is allowed.
+	$all_devices = new \Somethingwithproof\Hpcsched\DeviceAccess(function (int $host_id): bool { return true; });
+	$host_id     = $provisioner->create($clusters->get($cluster_id), true, $all_devices);
 	$host        = db_fetch_row_prepared('SELECT hostname, availability_method, poller_id FROM host WHERE id = ?', array($host_id));
 	$query_id    = (new \Somethingwithproof\Hpcsched\CactiObjectRepository(false))->queryId();
 
@@ -201,7 +203,7 @@ try {
 	// the mapping stays, and the device it made is removed again.
 	$stale   = \Somethingwithproof\Hpcsched\Cluster::fromRow(array_merge(db_fetch_row_prepared('SELECT * FROM plugin_hpcsched_cluster WHERE id = ?', array($cluster_id)), array('host_id' => 0)));
 	$devices = (int) db_fetch_cell('SELECT COUNT(*) FROM host');
-	flow_expect($stale !== null && $provisioner->create($stale, false) === 0 && $clusters->get($cluster_id)->hostId === $host_id && (int) db_fetch_cell('SELECT COUNT(*) FROM host') === $devices, 'a create based on a stale cluster fails, keeps the mapping, and leaves no device behind');
+	flow_expect($stale !== null && $provisioner->create($stale, false, $all_devices) === 0 && $clusters->get($cluster_id)->hostId === $host_id && (int) db_fetch_cell('SELECT COUNT(*) FROM host') === $devices, 'a create based on a stale cluster fails, keeps the mapping, and leaves no device behind');
 	flow_expect(!$clusters->mapHost($cluster_id, 0, 0) && $clusters->get($cluster_id)->hostId === $host_id, 'a mapping change based on a stale cluster changes nothing');
 
 	// Script server answers.
@@ -269,7 +271,7 @@ try {
 	// A device deleted while the hook could not run leaves the cluster mapped
 	// to a device that is gone; creating a device replaces that mapping.
 	db_execute_prepared('UPDATE plugin_hpcsched_cluster SET host_id = ? WHERE id = ?', array($deleted, $cluster_id));
-	$host_id = $provisioner->create($clusters->get($cluster_id), $keepDevice);
+	$host_id = $provisioner->create($clusters->get($cluster_id), $keepDevice, $all_devices);
 	flow_expect($host_id > 0 && $host_id !== $deleted && $clusters->get($cluster_id)->hostId === $host_id, 'a cluster whose device no longer exists gets a new device');
 } finally {
 	foreach (isset($others) ? $others : array() as $other) {

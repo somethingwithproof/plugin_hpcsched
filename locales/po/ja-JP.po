@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "クラスターとそのキャッシュされたスナップショットを削除しました。デバイスとグラフは保持されました。スケジューラへの通信は行われていません。"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "何も変更されませんでした。クラスターのグラフを追加するには、Cacti のグラフ作成権限（新規グラフ）が必要です。"
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "デバイスは作成されませんでした。Cacti のデバイス作成権限（Devices）がありません。"
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "何も変更されませんでした。デバイスをマッピングする、またはそのグラフを追加するには、Cacti のデバイス変更権限（Devices）が必要です。"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "デバイスとそのグラフを作成しました。"
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "デバイスは作成されませんでした。クラスターにすでにデバイスが存在するか、ページを開いた後に他のユーザーによって変更されたか、Cacti によって拒否されました。Cacti ログを確認してください。"
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "デバイスは作成されませんでした。クラスターにすでにデバイスが存在するか、ページを開いた後に他のユーザーによって変更されたか、お使いのデバイス権限では新しいデバイスが非表示になるか、Cacti によって拒否されました。Cacti ログを確認してください。"
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "クラスターのマッピングを解除しました。デバイスとグラフは保持されました。"
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "パーティションは再インデックスされませんでした。再インデックスには、Cacti の Devices または新規グラフの権限が必要です。"
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "スナップショットからパーティションを再インデックスしました。"
 
@@ -89,6 +105,10 @@ msgstr "パーティションは再インデックスされませんでした。
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "パーティションは再インデックスされませんでした。クラスターにデバイスが設定されていないか、デバイスがすでに存在しません。"
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "テンプレートはインストールされませんでした。Cacti のテンプレートインポート権限（Import Templates）がありません。"
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "または既存のデバイスをマッピング"
 msgid "Map Device"
 msgstr "デバイスのマッピング"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "グラフの作成、マッピング、または追加には、Cacti のグラフ作成権限（新規グラフ）が必要です。管理者に依頼してください。"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "デバイスの作成やマッピング、またはそのグラフの追加には、Cacti のデバイス変更権限（Devices）も必要です。管理者に依頼してください。"
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC Scheduler テンプレートがインストールされていません。ヘルスページからインストールしてください。"
@@ -532,6 +560,10 @@ msgstr "テンプレートがインストールされていないか最新では
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "テンプレートをインストール"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "インストールには、Cacti のテンプレートインポート権限（Import Templates）が必要です。"
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

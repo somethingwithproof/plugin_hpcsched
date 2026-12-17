@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "A ti pa kúlọ́sítà náà àti àwòrán àkókò tí a fi pamọ́ rẹ̀ rẹ́. A pa ẹ̀rọ àti àwọn àwòrán ìṣirò rẹ̀ mọ́. A kò kàn sí olùṣètò àkókò náà."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "A kò yí nǹkan kan padà: fífi àwọn àwòrán ìṣirò kúlọ́sítà kún un nílò àṣẹ Cacti láti ṣẹ̀dá àwòrán ìṣirò (New Graphs)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "A kò ṣẹ̀dá ẹ̀rọ náà: o kò ní àṣẹ Cacti láti ṣẹ̀dá àwọn ẹ̀rọ (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "A kò yí nǹkan kan padà: sísopọ̀ ẹ̀rọ tàbí fífi àwọn àwòrán ìṣirò rẹ̀ kún un nílò àṣẹ Cacti láti yí àwọn ẹ̀rọ padà (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "A ti ṣẹ̀dá ẹ̀rọ náà àti àwọn àwòrán ìṣirò rẹ̀."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "A kò ṣẹ̀dá ẹ̀rọ náà: kúlọ́sítà náà ti ní ẹ̀rọ kan tẹ́lẹ̀, ẹnì kan mìíràn ti yí i padà láti ìgbà tí a ti ṣí ojú-ewé náà, tàbí Cacti kọ̀ ọ́. Wo àkọsílẹ̀ ìṣẹ̀lẹ̀ Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "A kò ṣẹ̀dá ẹ̀rọ náà: kúlọ́sítà náà ti ní ẹ̀rọ kan tẹ́lẹ̀, ẹnì kan mìíràn ti yí i padà láti ìgbà tí a ti ṣí ojú-ewé náà, àṣẹ ẹ̀rọ rẹ yóò fi ẹ̀rọ tuntun pamọ́, tàbí Cacti kọ̀ ọ́. Wo àkọsílẹ̀ ìṣẹ̀lẹ̀ Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "A ti yọ ìsopọ̀ kúlọ́sítà náà kúrò. A pa ẹ̀rọ náà àti àwọn àwòrán ìṣirò rẹ̀ mọ́."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "A kò tún àwọn ìpín kọ sínú àtọ́ka: títún kọ sínú àtọ́ka nílò àṣẹ Cacti ti Devices tàbí New Graphs."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "A ti tún àwọn ìpín kọ sínú àtọ́ka láti inú àwòrán àkókò náà."
 
@@ -89,6 +105,10 @@ msgstr "A kò tún àwọn ìpín kọ sínú àtọ́ka: a kò fi ìbéèrè d�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "A kò tún àwọn ìpín kọ sínú àtọ́ka: kúlọ́sítà náà kò ní ẹ̀rọ, tàbí ẹ̀rọ rẹ̀ kò sí mọ́."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "A kò fi àwọn àwòkọ náà sórí ẹ̀rọ: o kò ní àṣẹ Cacti láti kó àwọn àwòkọ wọlé (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Tàbí so ẹ̀rọ tí ó wà tẹ́lẹ̀ pọ̀"
 msgid "Map Device"
 msgstr "So Ẹ̀rọ Pọ̀"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Ṣíṣẹ̀dá, sísopọ̀, tàbí fífi àwọn àwòrán ìṣirò kún un nílò àṣẹ Cacti láti ṣẹ̀dá àwòrán ìṣirò (New Graphs). Béèrè lọ́wọ́ alákòóso."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ṣíṣẹ̀dá tàbí sísopọ̀ ẹ̀rọ, tàbí fífi àwọn àwòrán ìṣirò rẹ̀ kún un, tún nílò àṣẹ Cacti láti yí àwọn ẹ̀rọ padà (Devices). Béèrè lọ́wọ́ alákòóso."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "A kò fi àwọn àwòkọ HPC Scheduler sórí ẹ̀rọ. Fi wọ́n sórí ẹ̀rọ láti ojú-ewé ìlera."
@@ -532,6 +560,10 @@ msgstr "A kò fi àwọn àwòkọ náà sórí ẹ̀rọ tàbí wọn kò sí n
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Fi Àwọn Àwòkọ Sórí Ẹ̀rọ"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Fífi wọ́n sórí ẹ̀rọ nílò àṣẹ Cacti láti kó àwọn àwòkọ wọlé (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

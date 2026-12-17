@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "클러스터와 캐시된 스냅샷이 삭제되었습니다. 해당 장치와 그래프는 유지되었습니다. 스케줄러에는 연결하지 않았습니다."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "변경된 내용이 없습니다. 클러스터 그래프를 추가하려면 Cacti의 그래프 생성 권한(새 그래프)이 필요합니다."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "장치를 생성하지 못했습니다. Cacti의 장치 생성 권한(Devices)이 없습니다."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "변경된 내용이 없습니다. 디바이스를 매핑하거나 해당 그래프를 추가하려면 Cacti의 디바이스 변경 권한(Devices)이 필요합니다."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "장치와 그래프가 생성되었습니다."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "장치를 생성하지 못했습니다. 클러스터에 이미 장치가 있거나, 페이지를 연 이후 다른 사용자가 변경했거나, Cacti가 거부했습니다. Cacti 로그를 확인하세요."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "장치를 생성하지 못했습니다. 클러스터에 이미 장치가 있거나, 페이지를 연 이후 다른 사용자가 변경했거나, 사용자의 장치 권한으로는 새 장치가 숨겨지거나, Cacti가 거부했습니다. Cacti 로그를 확인하세요."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "클러스터 매핑이 해제되었습니다. 장치와 그래프는 유지되었습니다."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "파티션을 다시 인덱싱하지 못했습니다. 다시 인덱싱하려면 Cacti의 Devices 또는 새 그래프 권한이 필요합니다."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "스냅샷에서 파티션이 다시 인덱싱되었습니다."
 
@@ -89,6 +105,10 @@ msgstr "파티션을 다시 인덱싱하지 못했습니다. HPC Scheduler 데�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "파티션을 다시 인덱싱하지 못했습니다. 클러스터에 장치가 없거나 해당 장치가 더 이상 존재하지 않습니다."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "템플릿을 설치하지 못했습니다. Cacti의 템플릿 가져오기 권한(Import Templates)이 없습니다."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "또는 기존 장치 매핑"
 msgid "Map Device"
 msgstr "장치 매핑"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "그래프를 생성, 매핑 또는 추가하려면 Cacti의 그래프 생성 권한(새 그래프)이 필요합니다. 관리자에게 요청하세요."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "디바이스를 생성 또는 매핑하거나 해당 그래프를 추가하려면 Cacti의 디바이스 변경 권한(Devices)도 필요합니다. 관리자에게 요청하세요."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC Scheduler 템플릿이 설치되어 있지 않습니다. 상태 페이지에서 설치하세요."
@@ -532,6 +560,10 @@ msgstr "템플릿이 설치되지 않았거나 최신 버전이 아니므로 클
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "템플릿 설치"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "설치하려면 Cacti의 템플릿 가져오기 권한(Import Templates)이 필요합니다."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

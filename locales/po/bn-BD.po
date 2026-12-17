@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "ক্লাস্টার এবং এর ক্যাশ করা স্ন্যাপশট মুছে ফেলা হয়েছে। এর ডিভাইস ও গ্রাফগুলো রেখে দেওয়া হয়েছে। শিডিউলারের সাথে যোগাযোগ করা হয়নি।"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "কিছুই পরিবর্তন করা হয়নি: ক্লাস্টারের গ্রাফ যোগ করতে Cacti-এর গ্রাফ তৈরির অনুমতি (নতুন গ্রাফ) প্রয়োজন।"
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "ডিভাইসটি তৈরি করা হয়নি: ডিভাইস তৈরির জন্য আপনার Cacti-এর অনুমতি (Devices) নেই।"
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "কিছুই পরিবর্তন করা হয়নি: ডিভাইস ম্যাপ করতে বা এর গ্রাফ যোগ করতে Cacti-এর ডিভাইস পরিবর্তনের অনুমতি (Devices) প্রয়োজন।"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "ডিভাইস এবং এর গ্রাফগুলো তৈরি করা হয়েছে।"
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "ডিভাইসটি তৈরি করা হয়নি: ক্লাস্টারটিতে ইতিমধ্যে একটি ডিভাইস রয়েছে, পৃষ্ঠাটি খোলার পর অন্য কেউ এটি পরিবর্তন করেছেন, অথবা Cacti এটি প্রত্যাখ্যান করেছে। Cacti লগ দেখুন।"
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "ডিভাইসটি তৈরি করা হয়নি: ক্লাস্টারটিতে ইতিমধ্যে একটি ডিভাইস রয়েছে, পৃষ্ঠাটি খোলার পর অন্য কেউ এটি পরিবর্তন করেছেন, আপনার ডিভাইস অনুমতি নতুন ডিভাইসটি লুকিয়ে দেবে, অথবা Cacti এটি প্রত্যাখ্যান করেছে। Cacti লগ দেখুন।"
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "ক্লাস্টারটি আনম্যাপ করা হয়েছে। ডিভাইস এবং এর গ্রাফগুলো রেখে দেওয়া হয়েছে।"
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "পার্টিশনগুলো পুনরায় ইনডেক্স করা হয়নি: পুনরায় ইনডেক্স করতে Cacti-এর Devices বা নতুন গ্রাফ অনুমতি প্রয়োজন।"
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "স্ন্যাপশট থেকে পার্টিশনগুলো পুনরায় ইনডেক্স করা হয়েছে।"
 
@@ -89,6 +105,10 @@ msgstr "পার্টিশনগুলো পুনরায় ইনডে�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "পার্টিশনগুলো পুনরায় ইনডেক্স করা হয়নি: ক্লাস্টারটির কোনো ডিভাইস নেই, অথবা এর ডিভাইসটির আর অস্তিত্ব নেই।"
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "টেমপ্লেটগুলো ইনস্টল করা হয়নি: টেমপ্লেট আমদানির জন্য আপনার Cacti-এর অনুমতি (Import Templates) নেই।"
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "অথবা একটি বিদ্যমান ডিভাইস �
 msgid "Map Device"
 msgstr "ডিভাইস ম্যাপ করুন"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "গ্রাফ তৈরি, ম্যাপ বা যোগ করতে Cacti-এর গ্রাফ তৈরির অনুমতি (নতুন গ্রাফ) প্রয়োজন। একজন প্রশাসককে বলুন।"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "ডিভাইস তৈরি বা ম্যাপ করতে, অথবা এর গ্রাফ যোগ করতে Cacti-এর ডিভাইস পরিবর্তনের অনুমতিও (Devices) প্রয়োজন। একজন প্রশাসককে বলুন।"
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC Scheduler টেমপ্লেটগুলো ইনস্টল করা নেই। হেলথ পৃষ্ঠা থেকে সেগুলো ইনস্টল করুন।"
@@ -532,6 +560,10 @@ msgstr "টেমপ্লেটগুলো ইনস্টল করা নে
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "টেমপ্লেট ইনস্টল করুন"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "এগুলো ইনস্টল করতে Cacti-এর টেমপ্লেট আমদানির অনুমতি (Import Templates) প্রয়োজন।"
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Küme ve önbelleğe alınmış anlık görüntüsü silindi. Cihazı ve grafikleri korundu. Zamanlayıcı ile iletişime geçilmedi."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Hiçbir şey değiştirilmedi: küme grafiklerini eklemek için Cacti'nin grafik oluşturma izni (Yeni Grafikler) gerekir."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Cihaz oluşturulmadı: Cacti'nin cihaz oluşturma iznine (Devices) sahip değilsiniz."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Hiçbir şey değiştirilmedi: bir cihazı eşlemek veya grafiklerini eklemek için Cacti'nin cihaz değiştirme izni (Devices) gerekir."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Cihaz ve grafikleri oluşturuldu."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Cihaz oluşturulmadı: Kümenin zaten bir cihazı var, sayfa açıldığından beri başka biri tarafından değiştirildi veya Cacti bunu reddetti. Cacti günlüğüne bakın."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Cihaz oluşturulmadı: Kümenin zaten bir cihazı var, sayfa açıldığından beri başka biri tarafından değiştirildi, cihaz izinleriniz yeni cihazı gizler veya Cacti bunu reddetti. Cacti günlüğüne bakın."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Küme eşlemesi kaldırıldı. Cihaz ve grafikleri korundu."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Bölümler yeniden dizinlenmedi: yeniden dizinleme için Cacti'nin Devices veya Yeni Grafikler izni gerekir."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Bölümler anlık görüntüden yeniden dizinlendi."
 
@@ -89,6 +105,10 @@ msgstr "Bölümler yeniden dizinlenmedi: HPC Scheduler veri sorgusu kurulu deği
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Bölümler yeniden dizinlenmedi: Kümenin cihazı yok veya cihazı artık mevcut değil."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Şablonlar kurulmadı: Cacti'nin şablon içe aktarma iznine (Import Templates) sahip değilsiniz."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Veya mevcut bir cihazı eşle"
 msgid "Map Device"
 msgstr "Cihazı Eşle"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Grafik oluşturmak, eşlemek veya eklemek için Cacti'nin grafik oluşturma izni (Yeni Grafikler) gerekir. Bir yöneticiden isteyin."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Cihaz oluşturmak veya eşlemek ya da grafiklerini eklemek için Cacti'nin cihaz değiştirme izni (Devices) de gerekir. Bir yöneticiden isteyin."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC Scheduler şablonları kurulu değil. Bunları durum sayfasından kurun."
@@ -532,6 +560,10 @@ msgstr "Şablonlar kurulu veya güncel değil, bu nedenle küme cihazları oluş
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Şablonları Kur"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Bunları kurmak için Cacti'nin şablon içe aktarma izni (Import Templates) gerekir."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

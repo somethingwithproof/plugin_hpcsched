@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "خوشه و تصویر لحظه‌ای کش‌شده آن حذف شدند. دستگاه و نمودارهای آن حفظ شدند. با زمان‌بند ارتباطی برقرار نشد."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "چیزی تغییر نکرد: افزودن نمودارهای خوشه به دسترسی Cacti برای ایجاد نمودار (نمودارهای جدید) نیاز دارد."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "دستگاه ایجاد نشد: شما دسترسی Cacti برای ایجاد دستگاه (Devices) را ندارید."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "چیزی تغییر نکرد: نگاشت دستگاه یا افزودن نمودارهای آن به دسترسی Cacti برای تغییر دستگاه (Devices) نیاز دارد."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "دستگاه و نمودارهای آن ایجاد شدند."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "دستگاه ایجاد نشد: خوشه از قبل یک دستگاه دارد، از زمان باز شدن صفحه توسط شخص دیگری تغییر یافته یا Cacti آن را رد کرده است. گزارش Cacti را بررسی کنید."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "دستگاه ایجاد نشد: خوشه از قبل یک دستگاه دارد، از زمان باز شدن صفحه توسط شخص دیگری تغییر یافته، دسترسی‌های دستگاه شما دستگاه جدید را پنهان می‌کنند یا Cacti آن را رد کرده است. گزارش Cacti را بررسی کنید."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "نگاشت خوشه لغو شد. دستگاه و نمودارهای آن حفظ شدند."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "پارتیشن‌ها بازنمایه‌گذاری نشدند: بازنمایه‌گذاری به دسترسی Cacti برای Devices یا نمودارهای جدید نیاز دارد."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "پارتیشن‌ها از تصویر لحظه‌ای بازنمایه‌گذاری شدند."
 
@@ -89,6 +105,10 @@ msgstr "پارتیشن‌ها بازنمایه‌گذاری نشدند: پرس�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "پارتیشن‌ها بازنمایه‌گذاری نشدند: خوشه دستگاهی ندارد یا دستگاه آن دیگر وجود ندارد."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "قالب‌ها نصب نشدند: شما دسترسی Cacti برای درون‌ریزی قالب (Import Templates) را ندارید."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "یا نگاشت یک دستگاه موجود"
 msgid "Map Device"
 msgstr "نگاشت دستگاه"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "ایجاد، نگاشت یا افزودن نمودار به دسترسی Cacti برای ایجاد نمودار (نمودارهای جدید) نیاز دارد. از یک مدیر بخواهید."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "ایجاد یا نگاشت دستگاه، یا افزودن نمودارهای آن، به دسترسی Cacti برای تغییر دستگاه (Devices) نیز نیاز دارد. از یک مدیر بخواهید."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "قالب‌های زمان‌بند HPC نصب نشده‌اند. آن‌ها را از صفحه سلامت نصب کنید."
@@ -532,6 +560,10 @@ msgstr "قالب‌ها نصب نشده‌اند یا به‌روز نیستند
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "نصب قالب‌ها"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "نصب آن‌ها به دسترسی Cacti برای درون‌ریزی قالب (Import Templates) نیاز دارد."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

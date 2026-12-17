@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "ลบคลัสเตอร์และสแนปช็อตที่แคชไว้แล้ว อุปกรณ์และกราฟของคลัสเตอร์ยังคงอยู่ ไม่ได้ติดต่อตัวจัดตารางงาน"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "ไม่มีการเปลี่ยนแปลง: การเพิ่มกราฟของคลัสเตอร์ต้องมีสิทธิ์ของ Cacti ในการสร้างกราฟ (New Graphs)"
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "ไม่ได้สร้างอุปกรณ์: คุณไม่มีสิทธิ์ของ Cacti ในการสร้างอุปกรณ์ (Devices)"
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "ไม่มีการเปลี่ยนแปลง: การแมปอุปกรณ์หรือการเพิ่มกราฟของอุปกรณ์ต้องมีสิทธิ์ของ Cacti ในการเปลี่ยนแปลงอุปกรณ์ (Devices)"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "สร้างอุปกรณ์และกราฟแล้ว"
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "ไม่ได้สร้างอุปกรณ์: คลัสเตอร์มีอุปกรณ์อยู่แล้ว มีผู้อื่นแก้ไขข้อมูลตั้งแต่เปิดหน้านี้ หรือ Cacti ปฏิเสธการสร้าง โปรดดูบันทึกของ Cacti"
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "ไม่ได้สร้างอุปกรณ์: คลัสเตอร์มีอุปกรณ์อยู่แล้ว มีผู้อื่นแก้ไขข้อมูลตั้งแต่เปิดหน้านี้ สิทธิ์อุปกรณ์ของคุณจะซ่อนอุปกรณ์ใหม่ หรือ Cacti ปฏิเสธการสร้าง โปรดดูบันทึกของ Cacti"
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "ยกเลิกการแมปคลัสเตอร์แล้ว อุปกรณ์และกราฟของคลัสเตอร์ยังคงอยู่"
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "ไม่ได้สร้างดัชนีพาร์ติชันใหม่: การสร้างดัชนีใหม่ต้องมีสิทธิ์ Devices หรือ New Graphs ของ Cacti"
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "สร้างดัชนีพาร์ติชันใหม่จากสแนปช็อตแล้ว"
 
@@ -89,6 +105,10 @@ msgstr "ไม่ได้สร้างดัชนีพาร์ติชั
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "ไม่ได้สร้างดัชนีพาร์ติชันใหม่: คลัสเตอร์ไม่มีอุปกรณ์ หรืออุปกรณ์นั้นไม่มีอยู่แล้ว"
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "ไม่ได้ติดตั้งเทมเพลต: คุณไม่มีสิทธิ์ของ Cacti ในการนำเข้าเทมเพลต (Import Templates)"
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "หรือแมปอุปกรณ์ที่มีอยู่"
 msgid "Map Device"
 msgstr "แมปอุปกรณ์"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "การสร้าง การแมป หรือการเพิ่มกราฟต้องมีสิทธิ์ของ Cacti ในการสร้างกราฟ (New Graphs) โปรดขอให้ผู้ดูแลระบบดำเนินการ"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "การสร้างหรือแมปอุปกรณ์ หรือการเพิ่มกราฟของอุปกรณ์ ต้องมีสิทธิ์ของ Cacti ในการเปลี่ยนแปลงอุปกรณ์ (Devices) ด้วย โปรดขอให้ผู้ดูแลระบบดำเนินการ"
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "ยังไม่ได้ติดตั้งเทมเพลต HPC Scheduler โปรดติดตั้งจากหน้าสถานะระบบ"
@@ -532,6 +560,10 @@ msgstr "ยังไม่ได้ติดตั้งเทมเพลตห
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "ติดตั้งเทมเพลต"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "การติดตั้งเทมเพลตเหล่านี้ต้องมีสิทธิ์ของ Cacti ในการนำเข้าเทมเพลต (Import Templates)"
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

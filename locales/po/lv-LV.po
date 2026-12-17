@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Klasteris un tā kešotais momentuzņēmums tika dzēsti. Tā ierīce un grafiki tika saglabāti. Ar plānotāju netika veidots savienojums."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Nekas netika mainīts: klastera grafiku pievienošanai nepieciešama Cacti atļauja izveidot grafikus (Jauni grafiki)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Ierīce netika izveidota: jums nav Cacti atļaujas izveidot ierīces (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Nekas netika mainīts: ierīces piesaistīšanai vai tās grafiku pievienošanai nepieciešama Cacti atļauja mainīt ierīces (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Ierīce un tās grafiki tika izveidoti."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Ierīce netika izveidota: klasterim jau ir ierīce, kopš lapas atvēršanas to mainīja kāds cits vai Cacti to noraidīja. Skatiet Cacti žurnālu."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Ierīce netika izveidota: klasterim jau ir ierīce, kopš lapas atvēršanas to mainīja kāds cits, jūsu ierīču atļaujas paslēptu jauno ierīci vai Cacti to noraidīja. Skatiet Cacti žurnālu."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Klasteris tika atsaistīts. Ierīce un tās grafiki tika saglabāti."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Partīcijas netika pārindeksētas: pārindeksēšanai nepieciešama Cacti atļauja Devices vai Jauni grafiki."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Partīcijas tika pārindeksētas no momentuzņēmuma."
 
@@ -89,6 +105,10 @@ msgstr "Partīcijas netika pārindeksētas: HPC plānotāja datu vaicājums nav 
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Partīcijas netika pārindeksētas: klasterim nav ierīces vai tā ierīce vairs neeksistē."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Veidnes netika instalētas: jums nav Cacti atļaujas importēt veidnes (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Vai piesaistīt esošu ierīci"
 msgid "Map Device"
 msgstr "Piesaistīt ierīci"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Grafiku izveidei, piesaistīšanai vai pievienošanai nepieciešama Cacti atļauja izveidot grafikus (Jauni grafiki). Lūdziet administratoram."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ierīces izveidei vai piesaistīšanai, vai tās grafiku pievienošanai nepieciešama arī Cacti atļauja mainīt ierīces (Devices). Lūdziet administratoram."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC plānotāja veidnes nav instalētas. Instalējiet tās veselības lapā."
@@ -532,6 +560,10 @@ msgstr "Veidnes nav instalētas vai nav aktuālas, tāpēc klasteru ierīces nev
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Instalēt veidnes"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "To instalēšanai nepieciešama Cacti atļauja importēt veidnes (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

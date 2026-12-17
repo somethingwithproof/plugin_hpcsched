@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Ihuriro n'ishusho yaryo y'ako kanya yari ibitswe byasibwe. Igikoresho cyaryo n'ibishushanyo byaryo byagumishijweho. Umugenga w'imirimo ntiyavugishijwe."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Nta cyahinduwe: kongeramo ibishushanyo by'ihuriro bisaba uburenganzira bwa Cacti bwo kurema ibishushanyo (Ibishushanyo Bishya)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Igikoresho nticyaremwe: nta burenganzira bwa Cacti ufite bwo kurema ibikoresho (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Nta cyahinduwe: guhuza igikoresho cyangwa kongeramo ibishushanyo byacyo bisaba uburenganzira bwa Cacti bwo guhindura ibikoresho (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Igikoresho n'ibishushanyo byacyo byaremwe."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Igikoresho nticyaremwe: ihuriro risanzwe rifite igikoresho, ryahinduwe n'undi muntu kuva urupapuro rufunguwe, cyangwa Cacti yarabyanze. Reba inyandiko-mvugo ya Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Igikoresho nticyaremwe: ihuriro risanzwe rifite igikoresho, ryahinduwe n'undi muntu kuva urupapuro rufunguwe, uburenganzira bwawe ku bikoresho bwahisha igikoresho gishya, cyangwa Cacti yarabyanze. Reba inyandiko-mvugo ya Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Ihuriro ryatandukanyijwe. Igikoresho n'ibishushanyo byacyo byagumishijweho."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Ibice ntibyongeye kubarwa: kongera kubara bisaba uburenganzira bwa Cacti bwa Devices cyangwa Ibishushanyo Bishya."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Ibice byongeye kubarwa bivuye ku ishusho y'ako kanya."
 
@@ -89,6 +105,10 @@ msgstr "Ibice ntibyongeye kubarwa: ishakisha ry'amakuru rya HPC Scheduler ntirya
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Ibice ntibyongeye kubarwa: ihuriro nta gikoresho rifite, cyangwa igikoresho cyaryo ntikikibaho."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Ibyitegererezo ntibyashyizwemo: nta burenganzira bwa Cacti ufite bwo kwinjiza ibyitegererezo (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Cyangwa huza igikoresho gisanzweho"
 msgid "Map Device"
 msgstr "Huza Igikoresho"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Kurema, guhuza, cyangwa kongeramo ibishushanyo bisaba uburenganzira bwa Cacti bwo kurema ibishushanyo (Ibishushanyo Bishya). Saba umuyobozi."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Kurema cyangwa guhuza igikoresho, cyangwa kongeramo ibishushanyo byacyo, bisaba kandi uburenganzira bwa Cacti bwo guhindura ibikoresho (Devices). Saba umuyobozi."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Ibyitegererezo bya HPC Scheduler ntibyashyizwemo. Bishyiremo uvuye ku rupapuro rw'ubuzima bwa sisitemu."
@@ -532,6 +560,10 @@ msgstr "Ibyitegererezo ntibyashyizwemo cyangwa ntibigezweho, bityo ibikoresho by
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Shyiramo Ibyitegererezo"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Kubishyiramo bisaba uburenganzira bwa Cacti bwo kwinjiza ibyitegererezo (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

@@ -46,7 +46,15 @@ $hpcsched_clusters = new \Somethingwithproof\Hpcsched\ClusterRepository(false, $
 $hpcsched_pollers  = new \Somethingwithproof\Hpcsched\PollerRepository(false);
 $hpcsched_access   = hpcsched_device_access();
 $hpcsched_devices  = hpcsched_provisioner();
-$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices);
+// Creating, mapping, and attaching all add the plugin's data query to a
+// device and create graphs, so besides HPC Scheduler Admin they need Cacti's
+// own Devices permission, which adding a data query to a device needs in
+// Cacti (host.php), and its New Graphs permission. Reindexing needs either
+// one, as Cacti's own Re-Index does on host.php and graphs_new.php; it
+// applies the enabled automation rules.
+$hpcsched_create   = (bool) api_user_realm_auth('host.php');
+$hpcsched_mkgraphs = (bool) api_user_realm_auth('graphs_new.php');
+$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices, $hpcsched_create, $hpcsched_mkgraphs);
 $hpcsched_action   = (string) get_nfilter_request_var('action');
 
 /**
@@ -124,9 +132,15 @@ switch ($hpcsched_action) {
 
 		if ($hpcsched_devices->refusal() !== null) {
 			raise_message('hpcsched_device', $hpcsched_devices->refusal(), MESSAGE_LEVEL_ERROR);
+		} elseif (!$hpcsched_mkgraphs) {
+			raise_message('hpcsched_device', __('Nothing was changed: adding the cluster graphs needs Cacti\'s permission to create graphs (New Graphs).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
+		} elseif ($hpcsched_action === 'create_device' && !$hpcsched_create) {
+			raise_message('hpcsched_device', __('The device was not created: you do not have Cacti\'s permission to create devices (Devices).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
+		} elseif (!$hpcsched_create) {
+			raise_message('hpcsched_device', __('Nothing was changed: mapping a device or adding its graphs needs Cacti\'s permission to change devices (Devices).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'create_device') {
-			$hpcsched_ok = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_devices->create($hpcsched_cluster, $hpcsched_graphs) > 0;
-			raise_message('hpcsched_device', $hpcsched_ok ? __('The device and its graphs were created.', 'hpcsched') : __('The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log.', 'hpcsched'), $hpcsched_ok ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_ERROR);
+			$hpcsched_ok = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_devices->create($hpcsched_cluster, $hpcsched_graphs, $hpcsched_access) > 0;
+			raise_message('hpcsched_device', $hpcsched_ok ? __('The device and its graphs were created.', 'hpcsched') : __('The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log.', 'hpcsched'), $hpcsched_ok ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'map_device') {
 			$hpcsched_host = (int) get_filter_request_var('host_id');
 			$hpcsched_ok   = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_access->device($hpcsched_host) && $hpcsched_devices->map($hpcsched_cluster, $hpcsched_host, $hpcsched_graphs);
@@ -148,6 +162,13 @@ switch ($hpcsched_action) {
 		exit;
 	case 'reindex_device':
 		$hpcsched_cluster = hpcsched_cluster_request($hpcsched_clusters, $hpcsched_access);
+
+		if (!$hpcsched_create && !$hpcsched_mkgraphs) {
+			raise_message('hpcsched_device', __('The partitions were not reindexed: reindexing needs Cacti\'s Devices or New Graphs permission.', 'hpcsched'), MESSAGE_LEVEL_ERROR);
+			header('Location: hpcsched_clusters.php?action=device&id=' . $hpcsched_cluster->id);
+			exit;
+		}
+
 		$hpcsched_result  = $hpcsched_cluster->hostId > 0 && !$hpcsched_access->orphaned($hpcsched_cluster) ? $hpcsched_devices->reindex($hpcsched_cluster->hostId) : \Somethingwithproof\Hpcsched\ReindexResult::NotRun;
 
 		switch ($hpcsched_result) {

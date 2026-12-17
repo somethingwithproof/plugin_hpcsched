@@ -26,7 +26,8 @@ PHP_SAPI === 'cli' || exit(1);
  * devices, permA and permB, and a third, permC, has none. Then:
  *
  *   admin      all devices: sees every cluster
- *   hpcadmin2  View and Admin realms, allowed device A only: sees permA and
+ *   hpcadmin2  View, Admin, Devices, and New Graphs realms, allowed device
+ *              A only, so the device permission alone refuses: sees permA and
  *              permC, and every action on permB (edit, device page,
  *              delete, disable, unmap, reindex, mapping permC onto device
  *              B, the export, the health page, the overview, the reasons
@@ -135,7 +136,7 @@ try {
 	$provisioner = hpcsched_provisioner();
 
 	foreach (array('permA', 'permB') as $name) {
-		$hosts[$name] = $provisioner->create($clusters->get($ids[$name]), false);
+		$hosts[$name] = $provisioner->create($clusters->get($ids[$name]), false, new \Somethingwithproof\Hpcsched\DeviceAccess(function (int $host_id): bool { return true; }));
 	}
 
 	dp_expect($hosts['permA'] > 0 && $hosts['permB'] > 0, 'both clusters have devices');
@@ -150,7 +151,10 @@ try {
 
 	db_execute_prepared("UPDATE user_auth SET password = ?, must_change_password = '', password_change = '', enabled = 'on', locked = '', failed_attempts = 0 WHERE id = 1", array(password_hash($password, PASSWORD_DEFAULT)));
 
-	foreach (array('hpcadmin2' => array(8, $view, $admin), 'hpcview2' => array(8, $view)) as $name => $realms) {
+	// Realms 3 (Devices) and 5 (New Graphs) so that only device A's
+	// permission refuses the attach, map, and reindex attempts on permB
+	// below, not a missing realm.
+	foreach (array('hpcadmin2' => array(8, 3, 5, $view, $admin), 'hpcview2' => array(8, $view)) as $name => $realms) {
 		db_execute_prepared('DELETE FROM user_auth WHERE username = ?', array($name));
 		db_execute_prepared("INSERT INTO user_auth (username, password, realm, full_name, must_change_password, password_change, policy_graphs, policy_trees, policy_hosts, policy_graph_templates, enabled) VALUES (?, ?, 0, ?, '', '', 2, 1, 2, 2, 'on')", array($name, password_hash($password, PASSWORD_DEFAULT), $name));
 		$users[$name] = (int) db_fetch_insert_id();
@@ -187,9 +191,16 @@ try {
 
 	$before = dp_cluster($b);
 
-	foreach (array('disable', 'unmap_device', 'reindex_device', 'attach_device', 'delete') as $action) {
+	foreach (array('disable', 'unmap_device', 'delete') as $action) {
 		dp_post($jar, array('action' => $action, 'id' => $b, 'partition_graphs' => 'on'));
 		dp_expect(dp_cluster($b) == $before, "hpcadmin2 cannot $action permB");
+	}
+
+	// A reindex or an attach leaves the cluster row as it was either way, so
+	// check the refusal itself: the device denial, and no outcome reported.
+	foreach (array('reindex_device' => 'The partitions were', 'attach_device' => 'graphs were added') as $action => $outcome) {
+		list(, $page) = dp_post($jar, array('action' => $action, 'id' => $b, 'partition_graphs' => 'on'));
+		dp_expect(strpos($page, 'You do not have permission for the device of that cluster.') !== false && strpos($page, $outcome) === false && strpos($page, 'Nothing was changed') === false, "hpcadmin2 cannot $action permB");
 	}
 
 	dp_post($jar, array('action' => 'map_device', 'id' => $ids['permC'], 'host_id' => $hosts['permB']));

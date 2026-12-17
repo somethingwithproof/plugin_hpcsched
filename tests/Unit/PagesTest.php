@@ -66,7 +66,7 @@ function hpcsched_access(int ...$allowed): DeviceAccess {
 function hpcsched_clusters_page(FixedClock $clock, ?DeviceAccess $access = null): ClustersPage {
 	$clusters = new ClusterRepository(false, $clock);
 
-	return new ClustersPage($clusters, new PollerRepository(false), $access ?? hpcsched_access(), new CactiObjectRepository(false), new DeviceProvisioner($clusters, new SeriesRepository(false), new CactiObjectRepository(false), '/nonexistent'));
+	return new ClustersPage($clusters, new PollerRepository(false), $access ?? hpcsched_access(), new CactiObjectRepository(false), new DeviceProvisioner($clusters, new SeriesRepository(false), new CactiObjectRepository(false), '/nonexistent'), true, true);
 }
 
 function hpcsched_render(callable $render): string {
@@ -78,7 +78,7 @@ function hpcsched_render(callable $render): string {
 
 it('escapes every stored string the health page prints, and shows the token warning', function () {
 	$clock = new FixedClock(100000);
-	$html  = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access(), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false))))->render());
+	$html  = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access(), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false)), true))->render());
 
 	expect($html)->not->toContain('<script>')
 		->and($html)->toContain('&lt;script&gt;')
@@ -110,7 +110,7 @@ it('warns only about floating reservations from visible complete snapshots', fun
 		}
 	}
 
-	$html = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access(12), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false))))->render());
+	$html = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, hpcsched_access(12), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false)), true))->render());
 	expect(substr_count($html, 'TIME_FLOAT'))->toBe(1)
 		->and($html)->toContain('<td>demo</td><td>Reservations (TIME_FLOAT) × 2</td>');
 });
@@ -247,7 +247,7 @@ describe('device permissions (REQ-SEC-001, REQ-SEC-002)', function () {
 		$list   = hpcsched_render(fn () => hpcsched_clusters_page($clock, $access)->renderList());
 		$export = hpcsched_clusters_page($clock, $access)->export('0.1.0-dev', 100000);
 		$view   = hpcsched_render(fn () => (new OverviewPage(new ClusterRepository(false, $clock), new ViewRepository(false), new FreshnessEvaluator($clock), $clock, 60, $access))->render());
-		$health = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, $access, new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false))))->render());
+		$health = hpcsched_render(fn () => (new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, $access, new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false)), true))->render());
 
 		foreach ([$list, $view, $health] as $html) {
 			expect($html)->toContain('>mine<')->and($html)->not->toContain('theirs');

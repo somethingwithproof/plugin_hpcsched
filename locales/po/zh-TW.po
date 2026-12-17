@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "已刪除叢集及其快取快照。其裝置與圖表已保留。未連線至排程器。"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "未進行任何變更：新增叢集圖表需要 Cacti 的建立圖表權限（「新增圖表」）。"
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "未建立裝置：您沒有 Cacti 的建立裝置權限（Devices）。"
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "未進行任何變更：對應裝置或新增其圖表需要 Cacti 的變更裝置權限（Devices）。"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "已建立裝置及其圖表。"
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "未建立裝置：叢集已有裝置、自開啟頁面後已有其他人變更過該叢集，或 Cacti 拒絕此操作。請參閱 Cacti 日誌。"
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "未建立裝置：叢集已有裝置、自開啟頁面後已有其他人變更過該叢集、您的裝置權限會隱藏新裝置，或 Cacti 拒絕此操作。請參閱 Cacti 日誌。"
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "已取消對應叢集。裝置及其圖表已保留。"
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "未重新建立分割區索引：重新建立索引需要 Cacti 的 Devices 或「新增圖表」權限。"
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "已從快照重新建立分割區索引。"
 
@@ -89,6 +105,10 @@ msgstr "未重新建立分割區索引：尚未安裝 HPC Scheduler 資料查詢
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "未重新建立分割區索引：叢集沒有裝置，或其裝置已不存在。"
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "未安裝範本：您沒有 Cacti 的匯入範本權限（Import Templates）。"
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "或對應現有裝置"
 msgid "Map Device"
 msgstr "對應裝置"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "建立、對應或新增圖表需要 Cacti 的建立圖表權限（「新增圖表」）。請聯繫管理員。"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "建立或對應裝置、新增其圖表還需要 Cacti 的變更裝置權限（Devices）。請聯繫管理員。"
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "尚未安裝 HPC Scheduler 範本。請從健康狀態頁面進行安裝。"
@@ -532,6 +560,10 @@ msgstr "範本尚未安裝或非最新版本，因此無法建立叢集裝置。
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "安裝範本"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "安裝這些範本需要 Cacti 的匯入範本權限（Import Templates）。"
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

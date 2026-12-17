@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "კლასტერი და მისი ქეშირებული სნეპშოტი წაიშალა. მისი მოწყობილობა და გრაფიკები შენახულია. დამგეგმავთან კავშირი არ დამყარებულა."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "არაფერი შეცვლილა: კლასტერის გრაფიკების დამატებას სჭირდება Cacti-ს უფლება გრაფიკების შესაქმნელად (ახალი გრაფიკები)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "მოწყობილობა არ შეიქმნა: თქვენ არ გაქვთ Cacti-ს უფლება მოწყობილობების შესაქმნელად (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "არაფერი შეცვლილა: მოწყობილობის მიბმას ან მისი გრაფიკების დამატებას სჭირდება Cacti-ს უფლება მოწყობილობების შესაცვლელად (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "მოწყობილობა და მისი გრაფიკები შექმნილია."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "მოწყობილობა არ შეიქმნა: კლასტერს უკვე აქვს მოწყობილობა, გვერდის გახსნის შემდეგ იგი სხვამ შეცვალა, ან Cacti-მ უარი თქვა. იხილეთ Cacti-ს ჟურნალი."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "მოწყობილობა არ შეიქმნა: კლასტერს უკვე აქვს მოწყობილობა, გვერდის გახსნის შემდეგ იგი სხვამ შეცვალა, თქვენი მოწყობილობის უფლებები ახალ მოწყობილობას დამალავდა, ან Cacti-მ უარი თქვა. იხილეთ Cacti-ს ჟურნალი."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "კლასტერის მიბმა მოიხსნა. მოწყობილობა და მისი გრაფიკები შენახულია."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "დანაყოფების ხელახალი ინდექსაცია არ მოხდა: ხელახალ ინდექსაციას სჭირდება Cacti-ს Devices-ის ან „ახალი გრაფიკების“ უფლება."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "დანაყოფები ხელახლა დაინდექსდა სნეპშოტიდან."
 
@@ -89,6 +105,10 @@ msgstr "დანაყოფების ხელახალი ინდე�
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "დანაყოფების ხელახალი ინდექსაცია არ მოხდა: კლასტერს არ აქვს მოწყობილობა, ან მისი მოწყობილობა აღარ არსებობს."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "შაბლონები არ დაყენებულა: თქვენ არ გაქვთ Cacti-ს უფლება შაბლონების იმპორტისთვის (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "ან მიაბით არსებული მოწყობი
 msgid "Map Device"
 msgstr "მოწყობილობის მიბმა"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "გრაფიკების შექმნას, მიბმას ან დამატებას სჭირდება Cacti-ს უფლება გრაფიკების შესაქმნელად (ახალი გრაფიკები). სთხოვეთ ადმინისტრატორს."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "მოწყობილობის შექმნას ან მიბმას, ან მისი გრაფიკების დამატებას ასევე სჭირდება Cacti-ს უფლება მოწყობილობების შესაცვლელად (Devices). სთხოვეთ ადმინისტრატორს."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "HPC დამგეგმავის შაბლონები არ არის დაყენებული. დააყენეთ ისინი მდგომარეობის გვერდიდან."
@@ -532,6 +560,10 @@ msgstr "შაბლონები არ არის დაყენებუ
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "შაბლონების დაყენება"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "მათ დაყენებას სჭირდება Cacti-ს უფლება შაბლონების იმპორტისთვის (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

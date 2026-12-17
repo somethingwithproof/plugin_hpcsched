@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "האשכול ותמונת המצב השמורה שלו נמחקו. ההתקן והגרפים שלו נשמרו. לא נוצר קשר עם המתזמן."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "דבר לא שונה: הוספת גרפי האשכול דורשת הרשאה של Cacti ליצירת גרפים (גרפים חדשים)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "ההתקן לא נוצר: אין לך הרשאה של Cacti ליצירת התקנים (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "דבר לא שונה: מיפוי התקן או הוספת הגרפים שלו דורשים הרשאה של Cacti לשינוי התקנים (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "ההתקן והגרפים שלו נוצרו."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "ההתקן לא נוצר: לאשכול כבר יש התקן, הוא שונה על ידי מישהו אחר מאז שנפתח הדף, או ש-Cacti סירב לכך. עיין ביומן של Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "ההתקן לא נוצר: לאשכול כבר יש התקן, הוא שונה על ידי מישהו אחר מאז שנפתח הדף, הרשאות ההתקן שלך היו מסתירות את ההתקן החדש, או ש-Cacti סירב לכך. עיין ביומן של Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "מיפוי האשכול בוטל. ההתקן והגרפים שלו נשמרו."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "המחיצות לא אונדקסו מחדש: אינדוקס מחדש דורש את הרשאת Devices או את הרשאת גרפים חדשים של Cacti."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "המחיצות אונדקסו מחדש מתמונת המצב."
 
@@ -89,6 +105,10 @@ msgstr "המחיצות לא אונדקסו מחדש: שאילתת הנתונים
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "המחיצות לא אונדקסו מחדש: לאשכול אין התקן, או שההתקן שלו אינו קיים עוד."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "התבניות לא הותקנו: אין לך הרשאה של Cacti לייבוא תבניות (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "או מפה התקן קיים"
 msgid "Map Device"
 msgstr "מפה התקן"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "יצירה, מיפוי או הוספה של גרפים דורשת הרשאה של Cacti ליצירת גרפים (גרפים חדשים). בקש ממנהל המערכת."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "יצירה או מיפוי של התקן, או הוספת הגרפים שלו, דורשים גם הרשאה של Cacti לשינוי התקנים (Devices). בקש ממנהל המערכת."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "תבניות מתזמן HPC אינן מותקנות. התקן אותן מדף התקינות."
@@ -532,6 +560,10 @@ msgstr "התבניות אינן מותקנות או אינן עדכניות, ו�
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "התקן תבניות"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "התקנתן דורשת הרשאה של Cacti לייבוא תבניות (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"

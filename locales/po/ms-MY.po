@@ -39,12 +39,24 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr "Kluster dan syot kilat dalam cache telah dipadamkan. Peranti dan grafnya dikekalkan. Penjadual tidak dihubungi."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr "Tiada apa yang diubah: menambah graf kluster memerlukan kebenaran Cacti untuk mencipta graf (Graf Baharu)."
+
+#: hpcsched_clusters.php
+msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
+msgstr "Peranti tidak dicipta: anda tidak mempunyai kebenaran Cacti untuk mencipta peranti (Devices)."
+
+#: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Tiada apa yang diubah: memetakan peranti atau menambah grafnya memerlukan kebenaran Cacti untuk mengubah peranti (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Peranti dan grafnya telah dicipta."
 
 #: hpcsched_clusters.php
-msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log."
-msgstr "Peranti tidak dicipta: kluster sudah mempunyai peranti, ia telah diubah oleh orang lain sejak halaman dibuka, atau Cacti menolaknya. Lihat log Cacti."
+msgid "The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log."
+msgstr "Peranti tidak dicipta: kluster sudah mempunyai peranti, ia telah diubah oleh orang lain sejak halaman dibuka, kebenaran peranti anda akan menyembunyikan peranti baharu, atau Cacti menolaknya. Lihat log Cacti."
 
 #: hpcsched_clusters.php
 msgid "The cluster was mapped to the device."
@@ -71,6 +83,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr "Kluster telah dinyahpetakan. Peranti dan grafnya dikekalkan."
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr "Partisi tidak diindeks semula: pengindeksan semula memerlukan kebenaran Cacti untuk Devices atau Graf Baharu."
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr "Partisi telah diindeks semula daripada syot kilat."
 
@@ -89,6 +105,10 @@ msgstr "Partisi tidak diindeks semula: kueri data Penjadual HPC tidak dipasang. 
 #: hpcsched_clusters.php
 msgid "The partitions were not reindexed: the cluster has no device, or its device no longer exists."
 msgstr "Partisi tidak diindeks semula: kluster tidak mempunyai peranti, atau perantinya tidak lagi wujud."
+
+#: hpcsched_health.php
+msgid "The templates were not installed: you do not have Cacti's permission to import templates (Import Templates)."
+msgstr "Templat tidak dipasang: anda tidak mempunyai kebenaran Cacti untuk mengimport templat (Import Templates)."
 
 #: hpcsched_health.php
 msgid "The HPC Scheduler templates are installed."
@@ -339,6 +359,14 @@ msgstr "Atau petakan peranti sedia ada"
 msgid "Map Device"
 msgstr "Petakan Peranti"
 
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
+msgstr "Mencipta, memetakan atau menambah graf memerlukan kebenaran Cacti untuk mencipta graf (Graf Baharu). Minta pentadbir."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Mencipta atau memetakan peranti, atau menambah grafnya, juga memerlukan kebenaran Cacti untuk mengubah peranti (Devices). Minta pentadbir."
+
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
 msgstr "Templat Penjadual HPC tidak dipasang. Pasang templat tersebut daripada halaman kesihatan."
@@ -532,6 +560,10 @@ msgstr "Templat tidak dipasang atau bukan yang terkini, jadi peranti kluster tid
 #: lib/HealthPage.php
 msgid "Install Templates"
 msgstr "Pasang Templat"
+
+#: lib/HealthPage.php
+msgid "Installing them needs Cacti's permission to import templates (Import Templates)."
+msgstr "Memasangnya memerlukan kebenaran Cacti untuk mengimport templat (Import Templates)."
 
 #: lib/HealthPage.php
 msgid "Snapshot Sections"
