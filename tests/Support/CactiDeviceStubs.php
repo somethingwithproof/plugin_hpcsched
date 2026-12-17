@@ -60,3 +60,13 @@ if (!function_exists('api_device_save')) {
 		$GLOBALS['__hpcsched_cacti_calls'][] = ['push_out_host', (int) $host_id];
 	}
 }
+
+if (!function_exists('run_data_query')) {
+	// Records every argument, so a test sees whether the automation or force
+	// flags were passed.
+	function run_data_query($host_id, $snmp_query_id, $automation = false, $force = false) {
+		$GLOBALS['__hpcsched_cacti_calls'][] = ['run_data_query', func_get_args()];
+
+		return true;
+	}
+}

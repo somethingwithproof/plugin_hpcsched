@@ -49,7 +49,8 @@ $hpcsched_devices  = hpcsched_provisioner();
 // Creating a device adds it to Cacti, so it needs Cacti's own Devices
 // permission as well as HPC Scheduler Admin. Creating, mapping, and
 // attaching all create graphs, so they also need Cacti's New Graphs
-// permission.
+// permission. Reindexing needs either one, as Cacti's own Re-Index does on
+// host.php and graphs_new.php; it applies the enabled automation rules.
 $hpcsched_create   = (bool) api_user_realm_auth('host.php');
 $hpcsched_mkgraphs = (bool) api_user_realm_auth('graphs_new.php');
 $hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices, $hpcsched_create, $hpcsched_mkgraphs);
@@ -158,6 +159,13 @@ switch ($hpcsched_action) {
 		exit;
 	case 'reindex_device':
 		$hpcsched_cluster = hpcsched_cluster_request($hpcsched_clusters, $hpcsched_access);
+
+		if (!$hpcsched_create && !$hpcsched_mkgraphs) {
+			raise_message('hpcsched_device', __('The partitions were not reindexed: reindexing needs Cacti\'s Devices or New Graphs permission.', 'hpcsched'), MESSAGE_LEVEL_ERROR);
+			header('Location: hpcsched_clusters.php?action=device&id=' . $hpcsched_cluster->id);
+			exit;
+		}
+
 		$hpcsched_result  = $hpcsched_cluster->hostId > 0 && !$hpcsched_access->orphaned($hpcsched_cluster) ? $hpcsched_devices->reindex($hpcsched_cluster->hostId) : \Somethingwithproof\Hpcsched\ReindexResult::NotRun;
 
 		switch ($hpcsched_result) {

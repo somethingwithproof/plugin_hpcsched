@@ -81,6 +81,10 @@ msgid "The cluster was unmapped. The device and its graphs were kept."
 msgstr ""
 
 #: hpcsched_clusters.php
+msgid "The partitions were not reindexed: reindexing needs Cacti's Devices or New Graphs permission."
+msgstr ""
+
+#: hpcsched_clusters.php
 msgid "The partitions were reindexed from the snapshot."
 msgstr ""
 

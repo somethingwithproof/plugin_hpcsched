@@ -177,7 +177,8 @@ final class ClustersPage {
 
 			print '<tr><td>'
 				. ($this->createGraphs ? $this->actionForm('attach_device', $cluster->id, __('Add Missing Graphs', 'hpcsched'), ['partition_graphs' => 'on']) . ' ' : '')
-				. $this->actionForm('reindex_device', $cluster->id, __('Reindex Partitions', 'hpcsched')) . ' '
+				// Cacti offers Re-Index on host.php and graphs_new.php alike.
+				. ($this->createDevices || $this->createGraphs ? $this->actionForm('reindex_device', $cluster->id, __('Reindex Partitions', 'hpcsched')) . ' ' : '')
 				. $this->actionForm('unmap_device', $cluster->id, __('Unmap', 'hpcsched'))
 				. '</td></tr>';
 			print '<tr><td><small>' . html_escape(__('Unmapping keeps the device, its graphs, and their history.', 'hpcsched')) . '</small></td></tr>';

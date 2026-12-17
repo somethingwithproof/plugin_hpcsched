@@ -232,6 +232,22 @@ describe('DeviceProvisioner::create()', function () {
 	]);
 });
 
+describe('DeviceProvisioner::reindexIfChanged()', function () {
+	it('runs only Cacti\'s reindex, and only for changed partitions', function (array $partitions, bool $ran) {
+		$GLOBALS['__hpcsched_db_rows'] = hpcsched_gate_mapped_rows() + [
+			'FROM host_snmp_query'           => [['n' => 1]],
+			'FROM host_snmp_cache'           => [['snmp_index' => 'batch']],
+			'FROM plugin_hpcsched_partition' => $partitions,
+		];
+
+		expect($this->provisioner->reindexIfChanged($this->clusters->get(1)))->toBe($ran)
+			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe($ran ? [['run_data_query', [HPCSCHED_GATE_MAPPED_HOST, 9]]] : []);
+	})->with([
+		'changed'   => [[['name' => 'batch'], ['name' => 'gpu']], true],
+		'unchanged' => [[['name' => 'batch']], false],
+	]);
+});
+
 describe('page buttons', function () {
 	it('offers Create Device only to users with Cacti\'s Devices permission', function (bool $create, bool $shown) {
 		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $create, true);
@@ -277,6 +293,22 @@ describe('page buttons', function () {
 	})->with([
 		'with graphs_new.php'    => [true],
 		'without graphs_new.php' => [false],
+	]);
+
+	it('offers Reindex Partitions only to users with Cacti\'s Devices or New Graphs permission', function (bool $devices, bool $graphs) {
+		$GLOBALS['__hpcsched_db_rows'] = hpcsched_gate_mapped_rows();
+		$page                          = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $devices, $graphs);
+
+		ob_start();
+		$page->renderDevice($this->clusters->get(1));
+		$html = (string) ob_get_clean();
+
+		expect(str_contains($html, 'value="reindex_device"'))->toBe($devices || $graphs)
+			->and(str_contains($html, 'value="unmap_device"'))->toBeTrue();
+	})->with([
+		'with host.php only'       => [true, false],
+		'with graphs_new.php only' => [false, true],
+		'with neither'             => [false, false],
 	]);
 
 	it('offers Install Templates only to users with Cacti\'s Import Templates permission', function (bool $import, bool $shown) {
@@ -344,6 +376,33 @@ describe('page actions', function () {
 	})->with([
 		'map_device'    => ['map_device', false],
 		'attach_device' => ['attach_device', true],
+	]);
+
+	/*
+	 * Cacti offers Re-Index on host.php (Devices) and graphs_new.php (New
+	 * Graphs), and every reindex applies the automation graph rules an
+	 * administrator enabled. The plugin asks for either permission, and then
+	 * only calls run_data_query() with the device and its query.
+	 */
+	it('refuses reindex_device without Cacti\'s Devices or New Graphs permission', function () {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'reindex_device', 'id' => '1'], ['hpcsched_clusters.php'], [HPCSCHED_GATE_MAPPED_HOST], hpcsched_gate_mapped_rows());
+
+		expect($result['calls'])->toBe([])
+			->and($result['messages'])->toBe([[
+				'id'    => 'hpcsched_device',
+				'text'  => 'The partitions were not reindexed: reindexing needs Cacti\'s Devices or New Graphs permission.',
+				'level' => MESSAGE_LEVEL_ERROR,
+			]]);
+	});
+
+	it('reindexes with Cacti\'s :realm permission and creates no graph itself', function (string $realm) {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'reindex_device', 'id' => '1'], ['hpcsched_clusters.php', $realm], [HPCSCHED_GATE_MAPPED_HOST], hpcsched_gate_mapped_rows());
+
+		expect($result['calls'])->toBe([['run_data_query', [HPCSCHED_GATE_MAPPED_HOST, 9]]])
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_INFO);
+	})->with([
+		'host.php'       => ['host.php'],
+		'graphs_new.php' => ['graphs_new.php'],
 	]);
 
 	it('refuses install_templates without Cacti\'s Import Templates permission', function () {
