@@ -41,8 +41,10 @@ use Somethingwithproof\Hpcsched\Tests\Scratch;
 use Somethingwithproof\Hpcsched\ViewRepository;
 
 /*
- * Creating a Cacti device needs Cacti's own Devices permission (host.php),
- * and installing templates needs Cacti's Import Templates permission
+ * Creating or mapping a Cacti device, and adding its missing graphs, add the
+ * plugin's data query to a device and create graphs, so they need Cacti's
+ * own Devices (host.php) and New Graphs (graphs_new.php) permissions, and
+ * installing templates needs Cacti's Import Templates permission
  * (templates_import.php), on top of the plugin's Admin realm. A device the
  * creating user's device permissions would hide is removed again.
  */
@@ -249,7 +251,8 @@ describe('DeviceProvisioner::reindexIfChanged()', function () {
 });
 
 describe('page buttons', function () {
-	it('offers Create Device only to users with Cacti\'s Devices permission', function (bool $create, bool $shown) {
+	it('offers Create Device and Map Device only to users with Cacti\'s Devices permission', function (bool $create, bool $shown) {
+		$GLOBALS['__hpcsched_db_rows'] += ['FROM host WHERE' => [['id' => HPCSCHED_GATE_MAPPED_HOST, 'description' => 'existing', 'poller_id' => 1]]];
 		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $create, true);
 
 		ob_start();
@@ -257,7 +260,8 @@ describe('page buttons', function () {
 		$html = (string) ob_get_clean();
 
 		expect(str_contains($html, 'value="create_device"'))->toBe($shown)
-			->and(str_contains($html, 'permission to create devices'))->toBe(!$shown);
+			->and(str_contains($html, 'value="map_device"'))->toBe($shown)
+			->and(str_contains($html, 'permission to change devices'))->toBe(!$shown);
 	})->with([
 		'with host.php'    => [true, true],
 		'without host.php' => [false, false],
@@ -279,20 +283,22 @@ describe('page buttons', function () {
 		'without graphs_new.php' => [false],
 	]);
 
-	it('offers Add Missing Graphs only to users with Cacti\'s New Graphs permission', function (bool $graphs) {
+	it('offers Add Missing Graphs only to users with Cacti\'s Devices and New Graphs permissions', function (bool $devices, bool $graphs) {
 		$GLOBALS['__hpcsched_db_rows'] = hpcsched_gate_mapped_rows();
-		$page                          = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, true, $graphs);
+		$page                          = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $devices, $graphs);
 
 		ob_start();
 		$page->renderDevice($this->clusters->get(1));
 		$html = (string) ob_get_clean();
 
-		expect(str_contains($html, 'value="attach_device"'))->toBe($graphs)
+		expect(str_contains($html, 'value="attach_device"'))->toBe($devices && $graphs)
 			->and(str_contains($html, 'value="unmap_device"'))->toBeTrue()
-			->and(str_contains($html, 'permission to create graphs'))->toBe(!$graphs);
+			->and(str_contains($html, 'permission to create graphs'))->toBe(!$graphs)
+			->and(str_contains($html, 'permission to change devices'))->toBe($graphs && !$devices);
 	})->with([
-		'with graphs_new.php'    => [true],
-		'without graphs_new.php' => [false],
+		'with both'              => [true, true],
+		'without host.php'       => [false, true],
+		'without graphs_new.php' => [true, false],
 	]);
 
 	it('offers Reindex Partitions only to users with Cacti\'s Devices or New Graphs permission', function (bool $devices, bool $graphs) {
@@ -368,8 +374,24 @@ describe('page actions', function () {
 		'attach_device' => ['attach_device', ['hpcsched_clusters.php'], true],
 	]);
 
-	it('runs :action with Cacti\'s New Graphs permission', function (string $action, bool $mapped) {
+	// Adding a data query to an existing device is a Devices action in
+	// Cacti (host.php), and both actions add the plugin's query.
+	it('refuses :action without Cacti\'s Devices permission', function (string $action, bool $mapped) {
 		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => $action, 'id' => '1', 'host_id' => (string) HPCSCHED_GATE_MAPPED_HOST], ['hpcsched_clusters.php', 'graphs_new.php'], [HPCSCHED_GATE_MAPPED_HOST], $mapped ? hpcsched_gate_mapped_rows() : hpcsched_gate_unmapped_rows());
+
+		expect($result['calls'])->toBe([])
+			->and($result['messages'])->toBe([[
+				'id'    => 'hpcsched_device',
+				'text'  => 'Nothing was changed: mapping a device or adding its graphs needs Cacti\'s permission to change devices (Devices).',
+				'level' => MESSAGE_LEVEL_ERROR,
+			]]);
+	})->with([
+		'map_device'    => ['map_device', false],
+		'attach_device' => ['attach_device', true],
+	]);
+
+	it('runs :action with Cacti\'s Devices and New Graphs permissions', function (string $action, bool $mapped) {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => $action, 'id' => '1', 'host_id' => (string) HPCSCHED_GATE_MAPPED_HOST], ['hpcsched_clusters.php', 'host.php', 'graphs_new.php'], [HPCSCHED_GATE_MAPPED_HOST], $mapped ? hpcsched_gate_mapped_rows() : hpcsched_gate_unmapped_rows());
 
 		expect(hpcsched_called($result))->toBe(['api_device_dq_add', 'push_out_host'])
 			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_INFO);

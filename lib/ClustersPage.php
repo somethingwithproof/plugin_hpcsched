@@ -40,7 +40,7 @@ final class ClustersPage {
 	 * @param DeviceAccess $access
 	 * @param CactiObjectRepository $objects
 	 * @param DeviceProvisioner $provisioner
-	 * @param bool $createDevices whether the user holds Cacti's Devices permission (host.php), which creating a device needs
+	 * @param bool $createDevices whether the user holds Cacti's Devices permission (host.php), which creating, mapping, and attaching need: each adds the plugin's data query to a device
 	 * @param bool $createGraphs whether the user holds Cacti's New Graphs permission (graphs_new.php), which creating, mapping, and attaching need
 	 */
 	public function __construct(
@@ -173,10 +173,12 @@ final class ClustersPage {
 
 			if (!$this->createGraphs) {
 				print '<tr><td><em>' . html_escape($this->noGraphsText()) . '</em></td></tr>';
+			} elseif (!$this->createDevices) {
+				print '<tr><td><em>' . html_escape($this->noDevicesText()) . '</em></td></tr>';
 			}
 
 			print '<tr><td>'
-				. ($this->createGraphs ? $this->actionForm('attach_device', $cluster->id, __('Add Missing Graphs', 'hpcsched'), ['partition_graphs' => 'on']) . ' ' : '')
+				. ($this->createDevices && $this->createGraphs ? $this->actionForm('attach_device', $cluster->id, __('Add Missing Graphs', 'hpcsched'), ['partition_graphs' => 'on']) . ' ' : '')
 				// Cacti offers Re-Index on host.php and graphs_new.php alike.
 				. ($this->createDevices || $this->createGraphs ? $this->actionForm('reindex_device', $cluster->id, __('Reindex Partitions', 'hpcsched')) . ' ' : '')
 				. $this->actionForm('unmap_device', $cluster->id, __('Unmap', 'hpcsched'))
@@ -206,15 +208,18 @@ final class ClustersPage {
 			return;
 		}
 
-		if ($this->createDevices) {
-			print '<tr><td><form method="post" action="' . html_escape(self::FILE) . '">'
-				. '<input type="hidden" name="action" value="create_device"><input type="hidden" name="id" value="' . $cluster->id . '">'
-				. '<label><input type="checkbox" name="partition_graphs" value="on" checked> ' . html_escape(__('Also create the partition graphs', 'hpcsched')) . '</label> '
-				. '<input type="submit" class="ui-button" value="' . html_escape(__('Create Device', 'hpcsched')) . '">'
-				. '</form></td></tr>';
-		} else {
-			print '<tr><td><em>' . html_escape(__('You do not have Cacti\'s permission to create devices (Devices). Map an existing device instead, or ask an administrator.', 'hpcsched')) . '</em></td></tr>';
+		if (!$this->createDevices) {
+			print '<tr><td><em>' . html_escape($this->noDevicesText()) . '</em></td></tr>';
+			html_end_box();
+
+			return;
 		}
+
+		print '<tr><td><form method="post" action="' . html_escape(self::FILE) . '">'
+			. '<input type="hidden" name="action" value="create_device"><input type="hidden" name="id" value="' . $cluster->id . '">'
+			. '<label><input type="checkbox" name="partition_graphs" value="on" checked> ' . html_escape(__('Also create the partition graphs', 'hpcsched')) . '</label> '
+			. '<input type="submit" class="ui-button" value="' . html_escape(__('Create Device', 'hpcsched')) . '">'
+			. '</form></td></tr>';
 
 		$mapped  = array_values(array_filter(array_map(static fn (Cluster $c): int => $c->hostId, $this->clusters->all())));
 		$devices = array_filter($this->objects->mappableDevices($mapped), fn (int $id): bool => $this->access->device($id), ARRAY_FILTER_USE_KEY);
@@ -269,6 +274,14 @@ final class ClustersPage {
 	 */
 	private function noGraphsText(): string {
 		return __('Creating, mapping, or adding graphs needs Cacti\'s permission to create graphs (New Graphs). Ask an administrator.', 'hpcsched');
+	}
+
+	/**
+	 * Why a user who may create graphs is offered no action that adds the
+	 * plugin's data query to a device.
+	 */
+	private function noDevicesText(): string {
+		return __('Creating or mapping a device, or adding its graphs, also needs Cacti\'s permission to change devices (Devices). Ask an administrator.', 'hpcsched');
 	}
 
 	/**
