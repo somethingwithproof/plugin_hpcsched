@@ -135,7 +135,7 @@ try {
 	$provisioner = hpcsched_provisioner();
 
 	foreach (array('permA', 'permB') as $name) {
-		$hosts[$name] = $provisioner->create($clusters->get($ids[$name]), false);
+		$hosts[$name] = $provisioner->create($clusters->get($ids[$name]), false, new \Somethingwithproof\Hpcsched\DeviceAccess(function (int $host_id): bool { return true; }));
 	}
 
 	dp_expect($hosts['permA'] > 0 && $hosts['permB'] > 0, 'both clusters have devices');

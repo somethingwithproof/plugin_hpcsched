@@ -39,6 +39,7 @@ final class HealthPage {
 	 * @param int $pollerInterval
 	 * @param DeviceAccess $access
 	 * @param TemplateInstaller $templates
+	 * @param bool $importTemplates whether the user holds Cacti's Import Templates permission (templates_import.php), which installing the templates needs
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -50,6 +51,7 @@ final class HealthPage {
 		private readonly int $pollerInterval,
 		private readonly DeviceAccess $access,
 		private readonly TemplateInstaller $templates,
+		private readonly bool $importTemplates,
 	) {
 	}
 
@@ -134,8 +136,11 @@ final class HealthPage {
 
 		html_start_box(__('Templates', 'hpcsched'), '100%', '', '3', 'center', '');
 		print '<tr><td>' . html_escape($this->templates->isCurrent() ? __('The device, data, and graph templates and the partition data query are installed.', 'hpcsched') : __('The templates are not installed or not current, so cluster devices cannot be created. See the warnings above.', 'hpcsched')) . '</td>'
-			. '<td><form method="post" action="hpcsched_health.php"><input type="hidden" name="action" value="install_templates">'
-			. '<input type="submit" class="ui-button" value="' . html_escape(__('Install Templates', 'hpcsched')) . '"></form></td></tr>';
+			. ($this->importTemplates
+				? '<td><form method="post" action="hpcsched_health.php"><input type="hidden" name="action" value="install_templates">'
+					. '<input type="submit" class="ui-button" value="' . html_escape(__('Install Templates', 'hpcsched')) . '"></form></td>'
+				: '<td><em>' . html_escape(__('Installing them needs Cacti\'s permission to import templates (Import Templates).', 'hpcsched')) . '</em></td>')
+			. '</tr>';
 		html_end_box();
 
 		html_start_box(__('Snapshot Sections', 'hpcsched'), '100%', '', '3', 'center', '');

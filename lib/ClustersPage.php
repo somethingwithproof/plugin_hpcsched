@@ -40,6 +40,7 @@ final class ClustersPage {
 	 * @param DeviceAccess $access
 	 * @param CactiObjectRepository $objects
 	 * @param DeviceProvisioner $provisioner
+	 * @param bool $createDevices whether the user holds Cacti's Devices permission (host.php), which creating a device needs
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -47,6 +48,7 @@ final class ClustersPage {
 		private readonly DeviceAccess $access,
 		private readonly CactiObjectRepository $objects,
 		private readonly DeviceProvisioner $provisioner,
+		private readonly bool $createDevices,
 	) {
 	}
 
@@ -189,11 +191,15 @@ final class ClustersPage {
 		}
 
 		print '<tr><td><small>' . html_escape(__('Without partition graphs, only the cluster graphs are created, and the data sources and calls for the partitions above are left out.', 'hpcsched')) . '</small></td></tr>';
-		print '<tr><td><form method="post" action="' . html_escape(self::FILE) . '">'
-			. '<input type="hidden" name="action" value="create_device"><input type="hidden" name="id" value="' . $cluster->id . '">'
-			. '<label><input type="checkbox" name="partition_graphs" value="on" checked> ' . html_escape(__('Also create the partition graphs', 'hpcsched')) . '</label> '
-			. '<input type="submit" class="ui-button" value="' . html_escape(__('Create Device', 'hpcsched')) . '">'
-			. '</form></td></tr>';
+		if ($this->createDevices) {
+			print '<tr><td><form method="post" action="' . html_escape(self::FILE) . '">'
+				. '<input type="hidden" name="action" value="create_device"><input type="hidden" name="id" value="' . $cluster->id . '">'
+				. '<label><input type="checkbox" name="partition_graphs" value="on" checked> ' . html_escape(__('Also create the partition graphs', 'hpcsched')) . '</label> '
+				. '<input type="submit" class="ui-button" value="' . html_escape(__('Create Device', 'hpcsched')) . '">'
+				. '</form></td></tr>';
+		} else {
+			print '<tr><td><em>' . html_escape(__('You do not have Cacti\'s permission to create devices (Devices). Map an existing device instead, or ask an administrator.', 'hpcsched')) . '</em></td></tr>';
+		}
 
 		$mapped  = array_values(array_filter(array_map(static fn (Cluster $c): int => $c->hostId, $this->clusters->all())));
 		$devices = array_filter($this->objects->mappableDevices($mapped), fn (int $id): bool => $this->access->device($id), ARRAY_FILTER_USE_KEY);

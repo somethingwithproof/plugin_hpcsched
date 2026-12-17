@@ -217,7 +217,7 @@ try {
 			$rows += (int) db_fetch_cell_prepared("SELECT COUNT(*) FROM `$table` WHERE cluster_id = ?", array($cluster_id));
 		}
 
-		$host_id = hpcsched_provisioner()->create($clusters->get($cluster_id), true);
+		$host_id = hpcsched_provisioner()->create($clusters->get($cluster_id), true, new \Somethingwithproof\Hpcsched\DeviceAccess(function (int $host_id): bool { return true; }));
 		$hosts[] = $host_id;
 		$calls   = 0;
 		$cycle   = perf_time(function () use ($host_id, &$calls) {

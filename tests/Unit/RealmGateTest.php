@@ -1,0 +1,251 @@
+<?php
+/*
+ * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * This file is part of plugin_hpcsched, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_hpcsched
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation; either version 2 of the License, or (at your option)
+ * any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ */
+
+// Test code: refuse to run from a web request.
+PHP_SAPI === 'cli' || exit(1);
+
+require_once dirname(__DIR__) . '/Support/Scratch.php';
+require_once dirname(__DIR__) . '/Support/CactiDeviceStubs.php';
+
+use Somethingwithproof\Hpcsched\CactiObjectRepository;
+use Somethingwithproof\Hpcsched\Cluster;
+use Somethingwithproof\Hpcsched\ClusterRepository;
+use Somethingwithproof\Hpcsched\ClustersPage;
+use Somethingwithproof\Hpcsched\DeviceAccess;
+use Somethingwithproof\Hpcsched\DeviceProvisioner;
+use Somethingwithproof\Hpcsched\FixedClock;
+use Somethingwithproof\Hpcsched\FreshnessEvaluator;
+use Somethingwithproof\Hpcsched\HealthPage;
+use Somethingwithproof\Hpcsched\PollerRepository;
+use Somethingwithproof\Hpcsched\RunRepository;
+use Somethingwithproof\Hpcsched\SeriesRepository;
+use Somethingwithproof\Hpcsched\Settings;
+use Somethingwithproof\Hpcsched\TemplateInstaller;
+use Somethingwithproof\Hpcsched\Tests\Scratch;
+use Somethingwithproof\Hpcsched\ViewRepository;
+
+/*
+ * Creating a Cacti device needs Cacti's own Devices permission (host.php),
+ * and installing templates needs Cacti's Import Templates permission
+ * (templates_import.php), on top of the plugin's Admin realm. A device the
+ * creating user's device permissions would hide is removed again.
+ */
+
+covers(DeviceProvisioner::class, ClustersPage::class, HealthPage::class);
+
+const HPCSCHED_GATE_NEW_HOST = 55;
+
+defined('MESSAGE_LEVEL_INFO') || define('MESSAGE_LEVEL_INFO', 1);
+
+/**
+ * Lookups the provisioner and the pages make: one unmapped cluster, and the
+ * device template and data query installed, so provisioning is not refused.
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function hpcsched_gate_rows(): array {
+	return [
+		'FROM plugin_hpcsched_cluster' => [['id' => 1, 'name' => 'demo', 'poller_id' => 1, 'host_id' => 0, 'admin_state' => 'enabled', 'transport' => 'commands', 'collect_interval' => 60, 'updated_at' => 5]],
+		'FROM `host_template`'         => [['id' => 7]],
+		'FROM `snmp_query`'            => [['id' => 9]],
+	];
+}
+
+/**
+ * Run a plugin page script in a child process under a stand-in Cacti root
+ * (tests/Support/page-auth.php) and return what it did.
+ *
+ * @param array<string, string> $request
+ * @param list<string>          $realms  Cacti realm files the user holds
+ * @param list<int>             $devices devices Cacti allows the user
+ *
+ * @return array{calls: list<array{0: string, 1: mixed}>, messages: list<array{id: string, text: string, level: int}>, options: array<string, string>, log: list<string>}
+ */
+function hpcsched_run_page(string $page, array $request, array $realms, array $devices): array {
+	$scratch = new Scratch();
+	$root    = dirname(__DIR__, 2);
+
+	try {
+		$scratch->file('include/auth.php', "<?php\nrequire " . var_export($root . '/tests/Support/page-auth.php', true) . ";\n");
+
+		// A real plugins/hpcsched directory, so the page's chdir('../../')
+		// lands in the stand-in root; its files link to the plugin's own.
+		mkdir($scratch->dir . '/plugins/hpcsched', 0700, true);
+
+		foreach ([$page, 'setup.php', 'include', 'lib', 'templates', 'resource'] as $entry) {
+			symlink($root . '/' . $entry, $scratch->dir . '/plugins/hpcsched/' . $entry);
+		}
+
+		foreach (['api_automation_tools', 'api_data_source', 'api_graph', 'api_tree', 'api_device', 'data_query', 'template', 'utility', 'poller'] as $lib) {
+			$scratch->file('lib/' . $lib . '.php', "<?php\n");
+		}
+
+		$log   = $scratch->dir . '/page.json';
+		$setup = json_encode(['base_path' => $scratch->dir, 'rows' => hpcsched_gate_rows(), 'new_host' => HPCSCHED_GATE_NEW_HOST, 'request' => $request, 'realms' => $realms, 'devices' => $devices], JSON_THROW_ON_ERROR);
+		$proc  = proc_open([PHP_BINARY, '-d', 'error_reporting=-1', '-d', 'display_errors=stderr', $page], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $scratch->dir . '/plugins/hpcsched', ['HPCSCHED_PAGE_SETUP' => $setup, 'HPCSCHED_PAGE_LOG' => $log, 'PATH' => (string) getenv('PATH')]);
+
+		expect($proc)->toBeResource();
+
+		stream_get_contents($pipes[1]);
+		$errors = (string) stream_get_contents($pipes[2]);
+		$status = proc_close($proc);
+
+		expect($errors)->toBe('', $page . ' wrote to stderr')
+			->and($status)->toBe(0, $page . ' exited with ' . $status)
+			->and(is_file($log))->toBeTrue($page . ' left no record');
+
+		return json_decode((string) file_get_contents($log), true, 16, JSON_THROW_ON_ERROR);
+	} finally {
+		$scratch->remove();
+	}
+}
+
+/**
+ * @param array{calls: list<array{0: string, 1: mixed}>} $result
+ *
+ * @return list<string>
+ */
+function hpcsched_called(array $result): array {
+	return array_column($result['calls'], 0);
+}
+
+beforeEach(function () {
+	$GLOBALS['__hpcsched_db_rows']     = hpcsched_gate_rows();
+	$GLOBALS['__hpcsched_db_exec']     = [];
+	$GLOBALS['__hpcsched_cacti_calls'] = [];
+	$GLOBALS['__hpcsched_new_host']    = HPCSCHED_GATE_NEW_HOST;
+	$GLOBALS['__hpcsched_affected']    = 1;
+	$this->scratch                     = new Scratch();
+
+	foreach (['api_automation_tools', 'api_data_source', 'api_graph', 'api_tree', 'api_device', 'data_query', 'template', 'utility', 'poller'] as $lib) {
+		$this->scratch->file('lib/' . $lib . '.php', "<?php\n");
+	}
+
+	$clusters          = new ClusterRepository(false, new FixedClock(100000));
+	$this->clusters    = $clusters;
+	$this->provisioner = new DeviceProvisioner($clusters, new SeriesRepository(false), new CactiObjectRepository(false), $this->scratch->dir);
+});
+
+afterEach(function () {
+	$this->scratch->remove();
+	$GLOBALS['__hpcsched_db_rows']     = [];
+	$GLOBALS['__hpcsched_cacti_calls'] = [];
+	$GLOBALS['__hpcsched_affected']    = 1;
+});
+
+describe('DeviceProvisioner::create()', function () {
+	it('removes the new device again when the user\'s device permissions hide it', function () {
+		$cluster = $this->clusters->get(1);
+		$hidden  = new DeviceAccess(static fn (int $id): bool => false);
+
+		expect($this->provisioner->create($cluster, false, $hidden))->toBe(0)
+			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe([['api_device_save', 'HPC cluster demo'], ['api_device_remove', HPCSCHED_GATE_NEW_HOST]])
+			->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->each->not->toContain('UPDATE plugin_hpcsched_cluster SET host_id');
+	});
+
+	it('maps and attaches a device the user may see', function () {
+		$cluster = $this->clusters->get(1);
+		$allowed = new DeviceAccess(static fn (int $id): bool => $id === HPCSCHED_GATE_NEW_HOST);
+
+		expect($this->provisioner->create($cluster, false, $allowed))->toBe(HPCSCHED_GATE_NEW_HOST)
+			->and(hpcsched_called(['calls' => $GLOBALS['__hpcsched_cacti_calls']]))->toBe(['api_device_save', 'api_device_dq_add', 'push_out_host'])
+			->and($GLOBALS['__hpcsched_db_exec'][0]['params'][0])->toBe(HPCSCHED_GATE_NEW_HOST);
+	});
+
+	it('removes the new device again when another request mapped the cluster first', function () {
+		$GLOBALS['__hpcsched_affected'] = 0;
+		$allowed = new DeviceAccess(static fn (int $id): bool => true);
+
+		expect($this->provisioner->create($this->clusters->get(1), false, $allowed))->toBe(0)
+			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe([['api_device_save', 'HPC cluster demo'], ['api_device_remove', HPCSCHED_GATE_NEW_HOST]]);
+	});
+});
+
+describe('page buttons', function () {
+	it('offers Create Device only to users with Cacti\'s Devices permission', function (bool $create, bool $shown) {
+		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $create);
+
+		ob_start();
+		$page->renderDevice($this->clusters->get(1));
+		$html = (string) ob_get_clean();
+
+		expect(str_contains($html, 'value="create_device"'))->toBe($shown)
+			->and(str_contains($html, 'permission to create devices'))->toBe(!$shown);
+	})->with([
+		'with host.php'    => [true, true],
+		'without host.php' => [false, false],
+	]);
+
+	it('offers Install Templates only to users with Cacti\'s Import Templates permission', function (bool $import, bool $shown) {
+		$clock = new FixedClock(100000);
+		$page  = new HealthPage(new ClusterRepository(false, $clock), new RunRepository(false, $clock), new ViewRepository(false), Settings::fromRow([]), new FreshnessEvaluator($clock), $clock, 60, new DeviceAccess(static fn (int $id): bool => true), new TemplateInstaller('/nonexistent', '/nonexistent', new CactiObjectRepository(false)), $import);
+
+		ob_start();
+		$page->render();
+		$html = (string) ob_get_clean();
+
+		expect(str_contains($html, 'value="install_templates"'))->toBe($shown)
+			->and(str_contains($html, 'permission to import templates'))->toBe(!$shown);
+	})->with([
+		'with templates_import.php'    => [true, true],
+		'without templates_import.php' => [false, false],
+	]);
+});
+
+describe('page actions', function () {
+	it('refuses create_device without Cacti\'s Devices permission', function () {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php'], [HPCSCHED_GATE_NEW_HOST]);
+
+		expect(hpcsched_called($result))->not->toContain('api_device_save')
+			->and($result['messages'])->toHaveCount(1)
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR);
+	});
+
+	it('creates the device with Cacti\'s Devices permission', function () {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php'], [HPCSCHED_GATE_NEW_HOST]);
+
+		expect(hpcsched_called($result))->toBe(['api_device_save', 'api_device_dq_add', 'push_out_host'])
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_INFO);
+	});
+
+	it('removes a created device that the user\'s device permissions hide', function () {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php'], []);
+
+		expect(hpcsched_called($result))->toBe(['api_device_save', 'api_device_remove'])
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR);
+	});
+
+	it('refuses install_templates without Cacti\'s Import Templates permission', function () {
+		$result = hpcsched_run_page('hpcsched_health.php', ['action' => 'install_templates'], ['hpcsched_clusters.php'], []);
+
+		expect($result['options'])->not->toHaveKey(TemplateInstaller::FAILURE_SETTING)
+			->and($result['log'])->toBe([])
+			->and($result['messages'])->toHaveCount(1)
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR);
+	});
+
+	it('runs the template install with Cacti\'s Import Templates permission', function () {
+		$result = hpcsched_run_page('hpcsched_health.php', ['action' => 'install_templates'], ['hpcsched_clusters.php', 'templates_import.php'], []);
+
+		// The stand-in root has no resource directory, so the install is
+		// attempted and records why it failed.
+		expect($result['options'])->toHaveKey(TemplateInstaller::FAILURE_SETTING)
+			->and($result['messages'][0]['id'])->toBe('hpcsched_templates');
+	});
+});

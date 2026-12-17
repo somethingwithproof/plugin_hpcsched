@@ -46,7 +46,10 @@ $hpcsched_clusters = new \Somethingwithproof\Hpcsched\ClusterRepository(false, $
 $hpcsched_pollers  = new \Somethingwithproof\Hpcsched\PollerRepository(false);
 $hpcsched_access   = hpcsched_device_access();
 $hpcsched_devices  = hpcsched_provisioner();
-$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices);
+// Creating a device adds it to Cacti, so it needs Cacti's own Devices
+// permission as well as HPC Scheduler Admin.
+$hpcsched_create   = (bool) api_user_realm_auth('host.php');
+$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices, $hpcsched_create);
 $hpcsched_action   = (string) get_nfilter_request_var('action');
 
 /**
@@ -124,9 +127,11 @@ switch ($hpcsched_action) {
 
 		if ($hpcsched_devices->refusal() !== null) {
 			raise_message('hpcsched_device', $hpcsched_devices->refusal(), MESSAGE_LEVEL_ERROR);
+		} elseif ($hpcsched_action === 'create_device' && !$hpcsched_create) {
+			raise_message('hpcsched_device', __('The device was not created: you do not have Cacti\'s permission to create devices (Devices).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'create_device') {
-			$hpcsched_ok = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_devices->create($hpcsched_cluster, $hpcsched_graphs) > 0;
-			raise_message('hpcsched_device', $hpcsched_ok ? __('The device and its graphs were created.', 'hpcsched') : __('The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, or Cacti refused it. See the Cacti log.', 'hpcsched'), $hpcsched_ok ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_ERROR);
+			$hpcsched_ok = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_devices->create($hpcsched_cluster, $hpcsched_graphs, $hpcsched_access) > 0;
+			raise_message('hpcsched_device', $hpcsched_ok ? __('The device and its graphs were created.', 'hpcsched') : __('The device was not created: the cluster already has a device, it was changed by someone else since the page was opened, your device permissions would hide the new device, or Cacti refused it. See the Cacti log.', 'hpcsched'), $hpcsched_ok ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'map_device') {
 			$hpcsched_host = (int) get_filter_request_var('host_id');
 			$hpcsched_ok   = $hpcsched_access->unmapped($hpcsched_cluster) && $hpcsched_access->device($hpcsched_host) && $hpcsched_devices->map($hpcsched_cluster, $hpcsched_host, $hpcsched_graphs);

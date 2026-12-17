@@ -121,10 +121,11 @@ final class DeviceProvisioner {
 	/**
 	 * Create a device for a cluster that has none, or whose device no longer
 	 * exists, and attach the plugin's objects. Returns the new device id, or
-	 * 0 with the reason logged. When another request mapped the cluster
-	 * first, the device made here is removed again.
+	 * 0 with the reason logged. A device the user's device permissions
+	 * would hide, or one for a cluster another request mapped first, is
+	 * removed again.
 	 */
-	public function create(Cluster $cluster, bool $partitionGraphs): int {
+	public function create(Cluster $cluster, bool $partitionGraphs, DeviceAccess $access): int {
 		$templateId = $this->objects->deviceTemplateId();
 
 		if ($templateId === 0 || ($cluster->hostId > 0 && $this->objects->device($cluster->hostId) !== null)) {
@@ -139,6 +140,13 @@ final class DeviceProvisioner {
 
 		if ($hostId <= 0) {
 			Log::error(sprintf('Cacti refused the device for cluster %d', $cluster->id));
+
+			return 0;
+		}
+
+		if (!$access->device($hostId)) {
+			api_device_remove($hostId);
+			Log::warning(sprintf('Device %d created for cluster %d was removed again: the user\'s device permissions do not show it', $hostId, $cluster->id));
 
 			return 0;
 		}
