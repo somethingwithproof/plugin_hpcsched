@@ -41,6 +41,10 @@ msgid "The cluster and its cached snapshot were deleted. Its device and graphs w
 msgstr ""
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: adding the cluster graphs needs Cacti's permission to create graphs (New Graphs)."
+msgstr ""
+
+#: hpcsched_clusters.php
 msgid "The device was not created: you do not have Cacti's permission to create devices (Devices)."
 msgstr ""
 
@@ -351,6 +355,10 @@ msgstr ""
 
 #: lib/ClustersPage.php
 msgid "Map Device"
+msgstr ""
+
+#: lib/ClustersPage.php
+msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr ""
 
 #: lib/DeviceProvisioner.php

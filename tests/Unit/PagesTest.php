@@ -66,7 +66,7 @@ function hpcsched_access(int ...$allowed): DeviceAccess {
 function hpcsched_clusters_page(FixedClock $clock, ?DeviceAccess $access = null): ClustersPage {
 	$clusters = new ClusterRepository(false, $clock);
 
-	return new ClustersPage($clusters, new PollerRepository(false), $access ?? hpcsched_access(), new CactiObjectRepository(false), new DeviceProvisioner($clusters, new SeriesRepository(false), new CactiObjectRepository(false), '/nonexistent'), true);
+	return new ClustersPage($clusters, new PollerRepository(false), $access ?? hpcsched_access(), new CactiObjectRepository(false), new DeviceProvisioner($clusters, new SeriesRepository(false), new CactiObjectRepository(false), '/nonexistent'), true, true);
 }
 
 function hpcsched_render(callable $render): string {

@@ -41,6 +41,7 @@ final class ClustersPage {
 	 * @param CactiObjectRepository $objects
 	 * @param DeviceProvisioner $provisioner
 	 * @param bool $createDevices whether the user holds Cacti's Devices permission (host.php), which creating a device needs
+	 * @param bool $createGraphs whether the user holds Cacti's New Graphs permission (graphs_new.php), which creating, mapping, and attaching need
 	 */
 	public function __construct(
 		private readonly ClusterRepository $clusters,
@@ -49,6 +50,7 @@ final class ClustersPage {
 		private readonly CactiObjectRepository $objects,
 		private readonly DeviceProvisioner $provisioner,
 		private readonly bool $createDevices,
+		private readonly bool $createGraphs,
 	) {
 	}
 
@@ -169,8 +171,12 @@ final class ClustersPage {
 				print '<tr><td>' . html_escape($line) . '</td></tr>';
 			}
 
+			if (!$this->createGraphs) {
+				print '<tr><td><em>' . html_escape($this->noGraphsText()) . '</em></td></tr>';
+			}
+
 			print '<tr><td>'
-				. $this->actionForm('attach_device', $cluster->id, __('Add Missing Graphs', 'hpcsched'), ['partition_graphs' => 'on']) . ' '
+				. ($this->createGraphs ? $this->actionForm('attach_device', $cluster->id, __('Add Missing Graphs', 'hpcsched'), ['partition_graphs' => 'on']) . ' ' : '')
 				. $this->actionForm('reindex_device', $cluster->id, __('Reindex Partitions', 'hpcsched')) . ' '
 				. $this->actionForm('unmap_device', $cluster->id, __('Unmap', 'hpcsched'))
 				. '</td></tr>';
@@ -191,6 +197,14 @@ final class ClustersPage {
 		}
 
 		print '<tr><td><small>' . html_escape(__('Without partition graphs, only the cluster graphs are created, and the data sources and calls for the partitions above are left out.', 'hpcsched')) . '</small></td></tr>';
+
+		if (!$this->createGraphs) {
+			print '<tr><td><em>' . html_escape($this->noGraphsText()) . '</em></td></tr>';
+			html_end_box();
+
+			return;
+		}
+
 		if ($this->createDevices) {
 			print '<tr><td><form method="post" action="' . html_escape(self::FILE) . '">'
 				. '<input type="hidden" name="action" value="create_device"><input type="hidden" name="id" value="' . $cluster->id . '">'
@@ -247,6 +261,13 @@ final class ClustersPage {
 				'host_id'              => $c->hostId,
 			], $this->access->clusters($this->clusters->all())),
 		];
+	}
+
+	/**
+	 * Why the user is offered no action that creates graphs.
+	 */
+	private function noGraphsText(): string {
+		return __('Creating, mapping, or adding graphs needs Cacti\'s permission to create graphs (New Graphs). Ask an administrator.', 'hpcsched');
 	}
 
 	/**

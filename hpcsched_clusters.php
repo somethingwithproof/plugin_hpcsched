@@ -47,9 +47,12 @@ $hpcsched_pollers  = new \Somethingwithproof\Hpcsched\PollerRepository(false);
 $hpcsched_access   = hpcsched_device_access();
 $hpcsched_devices  = hpcsched_provisioner();
 // Creating a device adds it to Cacti, so it needs Cacti's own Devices
-// permission as well as HPC Scheduler Admin.
+// permission as well as HPC Scheduler Admin. Creating, mapping, and
+// attaching all create graphs, so they also need Cacti's New Graphs
+// permission.
 $hpcsched_create   = (bool) api_user_realm_auth('host.php');
-$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices, $hpcsched_create);
+$hpcsched_mkgraphs = (bool) api_user_realm_auth('graphs_new.php');
+$hpcsched_page     = new \Somethingwithproof\Hpcsched\ClustersPage($hpcsched_clusters, $hpcsched_pollers, $hpcsched_access, new \Somethingwithproof\Hpcsched\CactiObjectRepository(false), $hpcsched_devices, $hpcsched_create, $hpcsched_mkgraphs);
 $hpcsched_action   = (string) get_nfilter_request_var('action');
 
 /**
@@ -127,6 +130,8 @@ switch ($hpcsched_action) {
 
 		if ($hpcsched_devices->refusal() !== null) {
 			raise_message('hpcsched_device', $hpcsched_devices->refusal(), MESSAGE_LEVEL_ERROR);
+		} elseif (!$hpcsched_mkgraphs) {
+			raise_message('hpcsched_device', __('Nothing was changed: adding the cluster graphs needs Cacti\'s permission to create graphs (New Graphs).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'create_device' && !$hpcsched_create) {
 			raise_message('hpcsched_device', __('The device was not created: you do not have Cacti\'s permission to create devices (Devices).', 'hpcsched'), MESSAGE_LEVEL_ERROR);
 		} elseif ($hpcsched_action === 'create_device') {

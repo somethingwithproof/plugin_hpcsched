@@ -26,7 +26,8 @@ PHP_SAPI === 'cli' || exit(1);
  * devices, permA and permB, and a third, permC, has none. Then:
  *
  *   admin      all devices: sees every cluster
- *   hpcadmin2  View and Admin realms, allowed device A only: sees permA and
+ *   hpcadmin2  View, Admin, and New Graphs realms, allowed device A only,
+ *              so the device permission alone refuses: sees permA and
  *              permC, and every action on permB (edit, device page,
  *              delete, disable, unmap, reindex, mapping permC onto device
  *              B, the export, the health page, the overview, the reasons
@@ -150,7 +151,9 @@ try {
 
 	db_execute_prepared("UPDATE user_auth SET password = ?, must_change_password = '', password_change = '', enabled = 'on', locked = '', failed_attempts = 0 WHERE id = 1", array(password_hash($password, PASSWORD_DEFAULT)));
 
-	foreach (array('hpcadmin2' => array(8, $view, $admin), 'hpcview2' => array(8, $view)) as $name => $realms) {
+	// Realm 5 (New Graphs) so that only device A's permission refuses the
+	// attach and map attempts on permB below, not the missing realm.
+	foreach (array('hpcadmin2' => array(8, 5, $view, $admin), 'hpcview2' => array(8, $view)) as $name => $realms) {
 		db_execute_prepared('DELETE FROM user_auth WHERE username = ?', array($name));
 		db_execute_prepared("INSERT INTO user_auth (username, password, realm, full_name, must_change_password, password_change, policy_graphs, policy_trees, policy_hosts, policy_graph_templates, enabled) VALUES (?, ?, 0, ?, '', '', 2, 1, 2, 2, 'on')", array($name, password_hash($password, PASSWORD_DEFAULT), $name));
 		$users[$name] = (int) db_fetch_insert_id();

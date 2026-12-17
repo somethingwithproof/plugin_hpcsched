@@ -51,6 +51,8 @@ covers(DeviceProvisioner::class, ClustersPage::class, HealthPage::class);
 
 const HPCSCHED_GATE_NEW_HOST = 55;
 
+const HPCSCHED_GATE_MAPPED_HOST = 77;
+
 defined('MESSAGE_LEVEL_INFO') || define('MESSAGE_LEVEL_INFO', 1);
 
 /**
@@ -68,16 +70,39 @@ function hpcsched_gate_rows(): array {
 }
 
 /**
+ * The same lookups with the cluster mapped to device 77, which exists.
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function hpcsched_gate_mapped_rows(): array {
+	$rows = hpcsched_gate_rows();
+
+	$rows['FROM plugin_hpcsched_cluster'][0]['host_id'] = HPCSCHED_GATE_MAPPED_HOST;
+
+	return $rows + ['FROM host WHERE' => [['id' => HPCSCHED_GATE_MAPPED_HOST, 'description' => 'existing', 'poller_id' => 1]]];
+}
+
+/**
+ * An unmapped cluster, with device 77 present to map it to.
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function hpcsched_gate_unmapped_rows(): array {
+	return hpcsched_gate_rows() + ['FROM host WHERE' => [['id' => HPCSCHED_GATE_MAPPED_HOST, 'description' => 'existing', 'poller_id' => 1]]];
+}
+
+/**
  * Run a plugin page script in a child process under a stand-in Cacti root
  * (tests/Support/page-auth.php) and return what it did.
  *
  * @param array<string, string> $request
  * @param list<string>          $realms  Cacti realm files the user holds
  * @param list<int>             $devices devices Cacti allows the user
+ * @param array<string, list<array<string, mixed>>>|null $rows    lookups; hpcsched_gate_rows() when null
  *
  * @return array{calls: list<array{0: string, 1: mixed}>, messages: list<array{id: string, text: string, level: int}>, options: array<string, string>, log: list<string>}
  */
-function hpcsched_run_page(string $page, array $request, array $realms, array $devices): array {
+function hpcsched_run_page(string $page, array $request, array $realms, array $devices, ?array $rows = null): array {
 	$scratch = new Scratch();
 	$root    = dirname(__DIR__, 2);
 
@@ -97,7 +122,7 @@ function hpcsched_run_page(string $page, array $request, array $realms, array $d
 		}
 
 		$log   = $scratch->dir . '/page.json';
-		$setup = json_encode(['base_path' => $scratch->dir, 'rows' => hpcsched_gate_rows(), 'new_host' => HPCSCHED_GATE_NEW_HOST, 'request' => $request, 'realms' => $realms, 'devices' => $devices], JSON_THROW_ON_ERROR);
+		$setup = json_encode(['base_path' => $scratch->dir, 'rows' => $rows ?? hpcsched_gate_rows(), 'new_host' => HPCSCHED_GATE_NEW_HOST, 'request' => $request, 'realms' => $realms, 'devices' => $devices], JSON_THROW_ON_ERROR);
 		$proc  = proc_open([PHP_BINARY, '-d', 'error_reporting=-1', '-d', 'display_errors=stderr', $page], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $scratch->dir . '/plugins/hpcsched', ['HPCSCHED_PAGE_SETUP' => $setup, 'HPCSCHED_PAGE_LOG' => $log, 'PATH' => (string) getenv('PATH')]);
 
 		expect($proc)->toBeResource();
@@ -209,7 +234,7 @@ describe('DeviceProvisioner::create()', function () {
 
 describe('page buttons', function () {
 	it('offers Create Device only to users with Cacti\'s Devices permission', function (bool $create, bool $shown) {
-		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $create);
+		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, $create, true);
 
 		ob_start();
 		$page->renderDevice($this->clusters->get(1));
@@ -220,6 +245,38 @@ describe('page buttons', function () {
 	})->with([
 		'with host.php'    => [true, true],
 		'without host.php' => [false, false],
+	]);
+
+	it('offers Create Device and Map Device only to users with Cacti\'s New Graphs permission', function (bool $graphs) {
+		$GLOBALS['__hpcsched_db_rows'] += ['FROM host WHERE' => [['id' => HPCSCHED_GATE_MAPPED_HOST, 'description' => 'existing', 'poller_id' => 1]]];
+		$page = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, true, $graphs);
+
+		ob_start();
+		$page->renderDevice($this->clusters->get(1));
+		$html = (string) ob_get_clean();
+
+		expect(str_contains($html, 'value="create_device"'))->toBe($graphs)
+			->and(str_contains($html, 'value="map_device"'))->toBe($graphs)
+			->and(str_contains($html, 'permission to create graphs'))->toBe(!$graphs);
+	})->with([
+		'with graphs_new.php'    => [true],
+		'without graphs_new.php' => [false],
+	]);
+
+	it('offers Add Missing Graphs only to users with Cacti\'s New Graphs permission', function (bool $graphs) {
+		$GLOBALS['__hpcsched_db_rows'] = hpcsched_gate_mapped_rows();
+		$page                          = new ClustersPage($this->clusters, new PollerRepository(false), new DeviceAccess(static fn (int $id): bool => true), new CactiObjectRepository(false), $this->provisioner, true, $graphs);
+
+		ob_start();
+		$page->renderDevice($this->clusters->get(1));
+		$html = (string) ob_get_clean();
+
+		expect(str_contains($html, 'value="attach_device"'))->toBe($graphs)
+			->and(str_contains($html, 'value="unmap_device"'))->toBeTrue()
+			->and(str_contains($html, 'permission to create graphs'))->toBe(!$graphs);
+	})->with([
+		'with graphs_new.php'    => [true],
+		'without graphs_new.php' => [false],
 	]);
 
 	it('offers Install Templates only to users with Cacti\'s Import Templates permission', function (bool $import, bool $shown) {
@@ -240,7 +297,7 @@ describe('page buttons', function () {
 
 describe('page actions', function () {
 	it('refuses create_device without Cacti\'s Devices permission', function () {
-		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php'], [HPCSCHED_GATE_NEW_HOST]);
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'graphs_new.php'], [HPCSCHED_GATE_NEW_HOST]);
 
 		expect(hpcsched_called($result))->not->toContain('api_device_save')
 			->and($result['messages'])->toHaveCount(1)
@@ -248,18 +305,41 @@ describe('page actions', function () {
 	});
 
 	it('creates the device with Cacti\'s Devices permission', function () {
-		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php'], [HPCSCHED_GATE_NEW_HOST]);
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php', 'graphs_new.php'], [HPCSCHED_GATE_NEW_HOST]);
 
 		expect(hpcsched_called($result))->toBe(['api_device_save', 'api_device_dq_add', 'push_out_host'])
 			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_INFO);
 	});
 
 	it('removes a created device that the user\'s device permissions hide', function () {
-		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php'], []);
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => 'create_device', 'id' => '1'], ['hpcsched_clusters.php', 'host.php', 'graphs_new.php'], []);
 
 		expect(hpcsched_called($result))->toBe(['api_device_save', 'api_device_remove'])
 			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR);
 	});
+
+	it('refuses :action without Cacti\'s New Graphs permission', function (string $action, array $realms, bool $mapped) {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => $action, 'id' => '1', 'host_id' => (string) HPCSCHED_GATE_MAPPED_HOST], $realms, [HPCSCHED_GATE_NEW_HOST, HPCSCHED_GATE_MAPPED_HOST], $mapped ? hpcsched_gate_mapped_rows() : hpcsched_gate_unmapped_rows());
+
+		expect($result['calls'])->toBe([])
+			->and($result['messages'])->toHaveCount(1)
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_ERROR)
+			->and($result['messages'][0]['text'])->toContain('New Graphs');
+	})->with([
+		'create_device' => ['create_device', ['hpcsched_clusters.php', 'host.php'], false],
+		'map_device'    => ['map_device', ['hpcsched_clusters.php'], false],
+		'attach_device' => ['attach_device', ['hpcsched_clusters.php'], true],
+	]);
+
+	it('runs :action with Cacti\'s New Graphs permission', function (string $action, bool $mapped) {
+		$result = hpcsched_run_page('hpcsched_clusters.php', ['action' => $action, 'id' => '1', 'host_id' => (string) HPCSCHED_GATE_MAPPED_HOST], ['hpcsched_clusters.php', 'graphs_new.php'], [HPCSCHED_GATE_MAPPED_HOST], $mapped ? hpcsched_gate_mapped_rows() : hpcsched_gate_unmapped_rows());
+
+		expect(hpcsched_called($result))->toBe(['api_device_dq_add', 'push_out_host'])
+			->and($result['messages'][0]['level'])->toBe(MESSAGE_LEVEL_INFO);
+	})->with([
+		'map_device'    => ['map_device', false],
+		'attach_device' => ['attach_device', true],
+	]);
 
 	it('refuses install_templates without Cacti\'s Import Templates permission', function () {
 		$result = hpcsched_run_page('hpcsched_health.php', ['action' => 'install_templates'], ['hpcsched_clusters.php'], []);
