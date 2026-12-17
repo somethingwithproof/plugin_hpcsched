@@ -175,6 +175,36 @@ describe('DeviceProvisioner::create()', function () {
 		expect($this->provisioner->create($this->clusters->get(1), false, $allowed))->toBe(0)
 			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe([['api_device_save', 'HPC cluster demo'], ['api_device_remove', HPCSCHED_GATE_NEW_HOST]]);
 	});
+
+	it('maps nothing and asks no permission when Cacti refuses the device', function () {
+		$GLOBALS['__hpcsched_new_host'] = 0;
+		$asked  = [];
+		$access = new DeviceAccess(static function (int $id) use (&$asked): bool {
+			$asked[] = $id;
+
+			return true;
+		});
+
+		expect($this->provisioner->create($this->clusters->get(1), false, $access))->toBe(0)
+			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe([['api_device_save', 'HPC cluster demo']])
+			->and($asked)->toBe([])
+			->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+	});
+
+	it('creates no device when :case', function (array $rows) {
+		$GLOBALS['__hpcsched_db_rows'] = $rows + hpcsched_gate_rows();
+		$cluster                       = $this->clusters->get(1);
+
+		expect($this->provisioner->create($cluster, false, new DeviceAccess(static fn (int $id): bool => true)))->toBe(0)
+			->and($GLOBALS['__hpcsched_cacti_calls'])->toBe([])
+			->and($GLOBALS['__hpcsched_db_exec'])->toBe([]);
+	})->with([
+		'the device template is not installed'       => [['FROM `host_template`' => []]],
+		'the cluster\'s mapped device still exists' => [[
+			'FROM plugin_hpcsched_cluster' => [['id' => 1, 'name' => 'demo', 'poller_id' => 1, 'host_id' => 77, 'admin_state' => 'enabled', 'transport' => 'commands', 'collect_interval' => 60, 'updated_at' => 5]],
+			'FROM host WHERE'              => [['id' => 77, 'description' => 'existing', 'poller_id' => 1]],
+		]],
+	]);
 });
 
 describe('page buttons', function () {
