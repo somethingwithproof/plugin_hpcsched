@@ -191,15 +191,17 @@ try {
 
 	$before = dp_cluster($b);
 
-	foreach (array('disable', 'unmap_device', 'attach_device', 'delete') as $action) {
+	foreach (array('disable', 'unmap_device', 'delete') as $action) {
 		dp_post($jar, array('action' => $action, 'id' => $b, 'partition_graphs' => 'on'));
 		dp_expect(dp_cluster($b) == $before, "hpcadmin2 cannot $action permB");
 	}
 
-	// A reindex leaves the cluster row as it was either way, so check the
-	// refusal itself: the device denial, and no reindex outcome.
-	list(, $reindex) = dp_post($jar, array('action' => 'reindex_device', 'id' => $b));
-	dp_expect(strpos($reindex, 'You do not have permission for the device of that cluster.') !== false && strpos($reindex, 'The partitions were') === false, 'hpcadmin2 cannot reindex_device permB');
+	// A reindex or an attach leaves the cluster row as it was either way, so
+	// check the refusal itself: the device denial, and no outcome reported.
+	foreach (array('reindex_device' => 'The partitions were', 'attach_device' => 'graphs were added') as $action => $outcome) {
+		list(, $page) = dp_post($jar, array('action' => $action, 'id' => $b, 'partition_graphs' => 'on'));
+		dp_expect(strpos($page, 'You do not have permission for the device of that cluster.') !== false && strpos($page, $outcome) === false && strpos($page, 'Nothing was changed') === false, "hpcadmin2 cannot $action permB");
+	}
 
 	dp_post($jar, array('action' => 'map_device', 'id' => $ids['permC'], 'host_id' => $hosts['permB']));
 	dp_expect((int) dp_cluster($ids['permC'])['host_id'] === 0, 'hpcadmin2 cannot map permC onto device B');
