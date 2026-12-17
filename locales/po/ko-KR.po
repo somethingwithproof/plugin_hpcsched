@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "장치를 생성하지 못했습니다. Cacti의 장치 생성 권한(Devices)이 없습니다."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "변경된 내용이 없습니다. 디바이스를 매핑하거나 해당 그래프를 추가하려면 Cacti의 디바이스 변경 권한(Devices)이 필요합니다."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "장치와 그래프가 생성되었습니다."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "장치 생성"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Cacti의 장치 생성 권한(Devices)이 없습니다. 대신 기존 장치를 매핑하거나 관리자에게 요청하세요."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "또는 기존 장치 매핑"
 
@@ -362,6 +362,10 @@ msgstr "장치 매핑"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "그래프를 생성, 매핑 또는 추가하려면 Cacti의 그래프 생성 권한(새 그래프)이 필요합니다. 관리자에게 요청하세요."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "디바이스를 생성 또는 매핑하거나 해당 그래프를 추가하려면 Cacti의 디바이스 변경 권한(Devices)도 필요합니다. 관리자에게 요청하세요."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

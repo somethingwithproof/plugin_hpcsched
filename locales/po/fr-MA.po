@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "L'équipement n'a pas été créé : vous n'avez pas l'autorisation Cacti de créer des équipements (Devices)."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Rien n'a été modifié : associer un équipement ou ajouter ses graphiques nécessite l'autorisation Cacti de modifier des équipements (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "L'équipement et ses graphiques ont été créés."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "Créer l'équipement"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Vous n'avez pas l'autorisation Cacti de créer des équipements (Devices). Associez plutôt un équipement existant, ou demandez à un administrateur."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Ou associer un équipement existant"
 
@@ -362,6 +362,10 @@ msgstr "Associer l'équipement"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "Créer, associer ou ajouter des graphiques nécessite l'autorisation Cacti de créer des graphiques (Nouveaux graphiques). Demandez à un administrateur."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Créer ou associer un équipement, ou ajouter ses graphiques, nécessite aussi l'autorisation Cacti de modifier des équipements (Devices). Demandez à un administrateur."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

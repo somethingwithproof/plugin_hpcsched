@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "未创建设备：您没有 Cacti 的创建设备权限（Devices）。"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "未做任何更改：映射设备或添加其图表需要 Cacti 的更改设备权限（Devices）。"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "已创建设备及其图表。"
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "创建设备"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "您没有 Cacti 的创建设备权限（Devices）。请改为映射现有设备，或联系管理员。"
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "或映射现有设备"
 
@@ -362,6 +362,10 @@ msgstr "映射设备"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "创建、映射或添加图表需要 Cacti 的创建图表权限（新建图表）。请联系管理员。"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "创建或映射设备、添加其图表还需要 Cacti 的更改设备权限（Devices）。请联系管理员。"
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

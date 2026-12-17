@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "Hindi nagawa ang device: wala kang pahintulot ng Cacti na gumawa ng mga device (Devices)."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Walang nabago: ang pag-map ng device o ang pagdaragdag ng mga graph nito ay nangangailangan ng pahintulot ng Cacti na baguhin ang mga device (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Nagawa ang device at ang mga graph nito."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "Gumawa ng Device"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Wala kang pahintulot ng Cacti na gumawa ng mga device (Devices). Mag-map na lang ng umiiral na device, o humingi ng tulong sa isang administrator."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "O mag-map ng kasalukuyang device"
 
@@ -362,6 +362,10 @@ msgstr "I-map ang Device"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "Ang paggawa, pag-map, o pagdaragdag ng mga graph ay nangangailangan ng pahintulot ng Cacti na gumawa ng mga graph (Mga Bagong Graph). Humingi ng tulong sa isang administrator."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ang paggawa o pag-map ng device, o ang pagdaragdag ng mga graph nito, ay nangangailangan din ng pahintulot ng Cacti na baguhin ang mga device (Devices). Humingi ng tulong sa isang administrator."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "Idivayisi ayidalwanga: awunayo imvume ye-Cacti yokudala amadivayisi (Devices)."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Akukho okushintshiwe: ukumepha idivayisi noma ukwengeza amagrafu ayo kudinga imvume ye-Cacti yokushintsha amadivayisi (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Idivayisi namagrafu ayo kudaliwe."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "Dala Idivayisi"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Awunayo imvume ye-Cacti yokudala amadivayisi (Devices). Kunalokho mepha idivayisi esekhona, noma ucele umlawuli."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Noma mepha idivayisi ekhona"
 
@@ -362,6 +362,10 @@ msgstr "Mepha Idivayisi"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "Ukudala, ukumepha, noma ukwengeza amagrafu kudinga imvume ye-Cacti yokudala amagrafu (New Graphs). Cela umlawuli."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Ukudala noma ukumepha idivayisi, noma ukwengeza amagrafu ayo, kudinga nemvume ye-Cacti yokushintsha amadivayisi (Devices). Cela umlawuli."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

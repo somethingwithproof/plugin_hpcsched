@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "डिवाइस नहीं बना: आपके पास Cacti में डिवाइस बनाने की अनुमति (Devices) नहीं है।"
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "कुछ नहीं बदला गया: डिवाइस मैप करने या उसके ग्राफ़ जोड़ने के लिए Cacti की डिवाइस बदलने की अनुमति (Devices) चाहिए।"
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "डिवाइस और उसके ग्राफ़ बनाए गए।"
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "डिवाइस बनाएँ"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "आपके पास Cacti में डिवाइस बनाने की अनुमति (Devices) नहीं है। इसके बजाय किसी मौजूदा डिवाइस को मैप करें, या किसी व्यवस्थापक से कहें।"
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "या मौजूदा डिवाइस मैप करें"
 
@@ -362,6 +362,10 @@ msgstr "डिवाइस मैप करें"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "ग्राफ़ बनाने, मैप करने या जोड़ने के लिए Cacti की ग्राफ़ बनाने की अनुमति (नए ग्राफ़) चाहिए। किसी व्यवस्थापक से कहें।"
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "डिवाइस बनाने या मैप करने, या उसके ग्राफ़ जोड़ने के लिए Cacti की डिवाइस बदलने की अनुमति (Devices) भी चाहिए। किसी व्यवस्थापक से कहें।"
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

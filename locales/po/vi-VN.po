@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "Thiết bị chưa được tạo: bạn không có quyền tạo thiết bị của Cacti (Devices)."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Không có gì thay đổi: việc ánh xạ thiết bị hoặc thêm biểu đồ của thiết bị cần quyền thay đổi thiết bị của Cacti (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Thiết bị và các biểu đồ của nó đã được tạo."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "Tạo thiết bị"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Bạn không có quyền tạo thiết bị của Cacti (Devices). Hãy ánh xạ một thiết bị hiện có, hoặc yêu cầu quản trị viên."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Hoặc ánh xạ một thiết bị hiện có"
 
@@ -362,6 +362,10 @@ msgstr "Ánh xạ thiết bị"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "Việc tạo, ánh xạ hoặc thêm biểu đồ cần quyền tạo biểu đồ của Cacti (Biểu đồ mới). Hãy yêu cầu quản trị viên."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Việc tạo hoặc ánh xạ thiết bị, hoặc thêm biểu đồ của thiết bị, cũng cần quyền thay đổi thiết bị của Cacti (Devices). Hãy yêu cầu quản trị viên."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."

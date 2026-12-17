@@ -47,6 +47,10 @@ msgid "The device was not created: you do not have Cacti's permission to create 
 msgstr "Die toestel is nie geskep nie: jy het nie Cacti se toestemming om toestelle te skep nie (Devices)."
 
 #: hpcsched_clusters.php
+msgid "Nothing was changed: mapping a device or adding its graphs needs Cacti's permission to change devices (Devices)."
+msgstr "Niks is verander nie: om 'n toestel te koppel of sy grafieke by te voeg, vereis Cacti se toestemming om toestelle te verander (Devices)."
+
+#: hpcsched_clusters.php
 msgid "The device and its graphs were created."
 msgstr "Die toestel en sy grafieke is geskep."
 
@@ -348,10 +352,6 @@ msgid "Create Device"
 msgstr "Skep toestel"
 
 #: lib/ClustersPage.php
-msgid "You do not have Cacti's permission to create devices (Devices). Map an existing device instead, or ask an administrator."
-msgstr "Jy het nie Cacti se toestemming om toestelle te skep nie (Devices). Koppel eerder 'n bestaande toestel, of vra 'n administrateur."
-
-#: lib/ClustersPage.php
 msgid "Or map an existing device"
 msgstr "Of koppel 'n bestaande toestel"
 
@@ -362,6 +362,10 @@ msgstr "Koppel toestel"
 #: lib/ClustersPage.php
 msgid "Creating, mapping, or adding graphs needs Cacti's permission to create graphs (New Graphs). Ask an administrator."
 msgstr "Om grafieke te skep, te koppel of by te voeg, vereis Cacti se toestemming om grafieke te skep (Nuwe Grafieke). Vra 'n administrateur."
+
+#: lib/ClustersPage.php
+msgid "Creating or mapping a device, or adding its graphs, also needs Cacti's permission to change devices (Devices). Ask an administrator."
+msgstr "Om 'n toestel te skep of te koppel, of sy grafieke by te voeg, vereis ook Cacti se toestemming om toestelle te verander (Devices). Vra 'n administrateur."
 
 #: lib/DeviceProvisioner.php
 msgid "The HPC Scheduler templates are not installed. Install them from the health page."
