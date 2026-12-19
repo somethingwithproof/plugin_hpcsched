@@ -38,7 +38,7 @@ use Somethingwithproof\Hpcsched\Tests\Scratch;
 
 include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
 hpcsched_boot();
-require_once($config['base_path'] . '/plugins/hpcsched/tests/Support/Scratch.php');
+require_once($config['base_path'] . '/plugins/hpcsched/tests/support/Scratch.php');
 
 const RESTART_TIME = 1800000000;
 const RESTART_DIR  = '/tmp/hpcsched-restart';

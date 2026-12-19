@@ -39,7 +39,7 @@ if (!is_string($root) || !is_string($dir) || !is_dir($dir)) {
 }
 
 require $root . '/include/autoload.php';
-require $root . '/tests/Support/LiveExpectations.php';
+require $root . '/tests/support/LiveExpectations.php';
 
 if (!function_exists('__')) {
 	function __(string $text, mixed ...$args): string {

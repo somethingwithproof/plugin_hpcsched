@@ -62,7 +62,7 @@ if (!hpcsched_boot()) {
 	exit(1);
 }
 
-require_once($config['base_path'] . '/plugins/hpcsched/tests/Support/Scratch.php');
+require_once($config['base_path'] . '/plugins/hpcsched/tests/support/Scratch.php');
 
 // As the script server does, so the scripts only define their functions.
 $called_by_script_server = true;
