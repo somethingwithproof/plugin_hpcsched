@@ -17,8 +17,8 @@
  * more details.
  */
 
-require_once dirname(__DIR__) . '/Support/Scratch.php';
-require_once dirname(__DIR__) . '/Support/StubHttp.php';
+require_once dirname(__DIR__) . '/support/Scratch.php';
+require_once dirname(__DIR__) . '/support/StubHttp.php';
 
 use Somethingwithproof\Hpcsched\AdminState;
 use Somethingwithproof\Hpcsched\Cluster;

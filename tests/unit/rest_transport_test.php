@@ -17,7 +17,7 @@
  * more details.
  */
 
-require_once dirname(__DIR__) . '/Support/FakeRestd.php';
+require_once dirname(__DIR__) . '/support/FakeRestd.php';
 
 use Somethingwithproof\Hpcsched\DataParser;
 use Somethingwithproof\Hpcsched\Endpoint;
@@ -37,7 +37,7 @@ use Somethingwithproof\Hpcsched\TransportError;
 use Somethingwithproof\Hpcsched\Unchanged;
 
 /*
- * The slurmrestd transport against tests/Support/fake-slurmrestd.php on a
+ * The slurmrestd transport against tests/support/fake-slurmrestd.php on a
  * loopback port; no slurmrestd is involved.
  */
 

@@ -60,7 +60,7 @@ if (!hpcsched_boot()) {
 	exit(1);
 }
 
-require_once($config['base_path'] . '/plugins/hpcsched/tests/Support/Scratch.php');
+require_once($config['base_path'] . '/plugins/hpcsched/tests/support/Scratch.php');
 
 const PERF_PARTITIONS = array('batch', 'gpu', 'debug', 'long', 'short', 'himem', 'interactive', 'preempt');
 const PERF_REASONS    = array('Priority', 'Priority', 'Priority', 'Resources', 'Resources', 'Dependency', 'BeginTime', 'AssocGrpCpuLimit', 'AssocMaxJobsLimit', 'QOSMaxJobsPerUserLimit', 'QOSGrpCpuLimit', 'PartitionTimeLimit', 'ReqNodeNotAvail, UnavailableNodes:n[0001-0004]', 'ReservationTime', 'JobArrayTaskLimit', 'JobHeldUser', 'JobHeldAdmin');

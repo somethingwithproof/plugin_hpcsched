@@ -17,7 +17,7 @@
  * more details.
  */
 
-require_once dirname(__DIR__) . '/Support/StubTransport.php';
+require_once dirname(__DIR__) . '/support/StubTransport.php';
 
 use Somethingwithproof\Hpcsched\AdminState;
 use Somethingwithproof\Hpcsched\Cluster;

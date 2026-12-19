@@ -348,14 +348,14 @@ it('never logs or prints what a scheduler sent', function () {
 	}
 });
 
-it('keeps every test script outside tests/Unit command line only', function () {
+it('keeps every test script outside tests/unit command line only', function () {
 	$files    = [];
 	$iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(hpcsched_root() . '/tests', FilesystemIterator::SKIP_DOTS));
 
 	foreach ($iterator as $file) {
 		$relative = substr($file->getPathname(), strlen(hpcsched_root()) + 1);
 
-		if ($file->getExtension() === 'php' && !str_starts_with($relative, 'tests/Unit/')) {
+		if ($file->getExtension() === 'php' && !str_starts_with($relative, 'tests/unit/')) {
 			$files[] = $relative;
 		}
 	}

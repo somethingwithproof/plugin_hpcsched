@@ -20,8 +20,8 @@
 // Test code: refuse to run from a web request.
 PHP_SAPI === 'cli' || exit(1);
 
-require_once dirname(__DIR__) . '/Support/Scratch.php';
-require_once dirname(__DIR__) . '/Support/CactiDeviceStubs.php';
+require_once dirname(__DIR__) . '/support/Scratch.php';
+require_once dirname(__DIR__) . '/support/CactiDeviceStubs.php';
 
 use Somethingwithproof\Hpcsched\CactiObjectRepository;
 use Somethingwithproof\Hpcsched\Cluster;
@@ -95,7 +95,7 @@ function hpcsched_gate_unmapped_rows(): array {
 
 /**
  * Run a plugin page script in a child process under a stand-in Cacti root
- * (tests/Support/page-auth.php) and return what it did.
+ * (tests/support/page-auth.php) and return what it did.
  *
  * @param array<string, string> $request
  * @param list<string>          $realms  Cacti realm files the user holds
@@ -109,7 +109,7 @@ function hpcsched_run_page(string $page, array $request, array $realms, array $d
 	$root    = dirname(__DIR__, 2);
 
 	try {
-		$scratch->file('include/auth.php', "<?php\nrequire " . var_export($root . '/tests/Support/page-auth.php', true) . ";\n");
+		$scratch->file('include/auth.php', "<?php\nrequire " . var_export($root . '/tests/support/page-auth.php', true) . ";\n");
 
 		// A real plugins/hpcsched directory, so the page's chdir('../../')
 		// lands in the stand-in root; its files link to the plugin's own.
