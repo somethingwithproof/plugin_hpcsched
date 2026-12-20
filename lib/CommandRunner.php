@@ -24,7 +24,7 @@ namespace Somethingwithproof\Hpcsched;
  * shell parses anything. The child gets /dev/null on stdin and exactly the
  * environment it is given; its stdout is cut off and the child killed past
  * $maxBytes or $timeout seconds. This is the only class in the plugin that
- * starts a process (tests/Security/SourceRulesTest.php).
+ * starts a process (tests/security/source_rules_test.php).
  */
 final class CommandRunner {
 	/** Chunk constant for CommandRunner. */

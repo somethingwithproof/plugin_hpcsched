@@ -26,7 +26,7 @@ use Somethingwithproof\Hpcsched\Tests\LiveExpectations;
  * 25.11.8; 25.05 and earlier remain on the synthetic fixtures.
  */
 
-require_once dirname(__DIR__) . '/Support/LiveExpectations.php';
+require_once dirname(__DIR__) . '/support/LiveExpectations.php';
 
 dataset('live captures', [
 	'26.05.5 v0.0.43' => ['26.05', 'v0.0.43'],

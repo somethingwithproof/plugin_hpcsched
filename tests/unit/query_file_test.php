@@ -27,7 +27,7 @@ use Somethingwithproof\Hpcsched\CactiObjectRepository;
 use Somethingwithproof\Hpcsched\TemplateInstaller;
 use Somethingwithproof\Hpcsched\Tests\Scratch;
 
-require_once dirname(__DIR__) . '/Support/Scratch.php';
+require_once dirname(__DIR__) . '/support/Scratch.php';
 
 beforeEach(function () {
 	$GLOBALS['__hpcsched_options'] = [];

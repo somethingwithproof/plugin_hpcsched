@@ -22,7 +22,7 @@ PHP_SAPI === 'cli' || exit(1);
 
 /*
  * Stands in for Cacti's include/auth.php when a page script runs in a child
- * process (tests/Unit/RealmGateTest.php). It loads the unit stubs, then
+ * process (tests/unit/realm_gate_test.php). It loads the unit stubs, then
  * answers the request, the realms, and the device permissions from the JSON
  * in HPCSCHED_PAGE_SETUP, and writes what the page did to HPCSCHED_PAGE_LOG
  * when the script exits.

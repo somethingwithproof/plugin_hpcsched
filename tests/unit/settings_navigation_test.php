@@ -17,7 +17,7 @@
  * more details.
  */
 
-require_once dirname(__DIR__) . '/Support/Scratch.php';
+require_once dirname(__DIR__) . '/support/Scratch.php';
 
 use Somethingwithproof\Hpcsched\Tests\Scratch;
 

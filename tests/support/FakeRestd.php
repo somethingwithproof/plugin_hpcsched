@@ -25,7 +25,7 @@ PHP_SAPI === 'cli' || exit(1);
 require_once __DIR__ . '/Scratch.php';
 
 /**
- * Runs tests/Support/fake-slurmrestd.php on a loopback port for one test
+ * Runs tests/support/fake-slurmrestd.php on a loopback port for one test
  * file, with certificates from make-certs.php, and removes everything again.
  */
 final class FakeRestd {

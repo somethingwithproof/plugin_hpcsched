@@ -24,7 +24,7 @@ PHP_SAPI === 'cli' || exit(1);
  * Reader flow against the installed Cacti database, included by
  * tests/bin/lifecycle.php (action reader_flow). Both transports run against
  * stand-ins: the client commands are tests/fixtures/bin, slurmrestd is
- * tests/Support/fake-slurmrestd.php over plain HTTP on loopback. Nothing
+ * tests/support/fake-slurmrestd.php over plain HTTP on loopback. Nothing
  * contacts a cluster. Sets $result.
  */
 
@@ -38,7 +38,7 @@ use Somethingwithproof\Hpcsched\ViewRepository;
 
 include_once($config['base_path'] . '/plugins/hpcsched/setup.php');
 hpcsched_boot();
-require_once($config['base_path'] . '/plugins/hpcsched/tests/Support/FakeRestd.php');
+require_once($config['base_path'] . '/plugins/hpcsched/tests/support/FakeRestd.php');
 
 const FLOW_T     = 1800000000;
 const FLOW_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE4MDAwMDM2MDAsInN1biI6ImNhY3RpcmVhZCJ9.Zmxvdy10ZXN0LXRva2Vu';
