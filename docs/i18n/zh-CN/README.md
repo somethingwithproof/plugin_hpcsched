@@ -1,4 +1,4 @@
-<!-- Source: README.md; SHA256: 55d91b41ed4f4271641f7d8a11ec32eeba5d32981c043c7839c41d77edeadafb -->
+<!-- Source: README.md; SHA256: 1580c7ada8d7ccd1ba6f289e875b4bb70b21cf0101f0b7b64f958bcbb4635a0c -->
 
 <!-- translations:start -->
 [English](../../../README.md) | [简体中文](README.md) | [हिन्दी](../hi-IN/README.md) | [Español (España)](../es-ES/README.md) | [Español (Latinoamérica)](../es-419/README.md) | [العربية (السعودية)](../ar-SA/README.md) | [Afrikaans](../af-ZA/README.md) | [አማርኛ](../am-ET/README.md) | [العربية (مصر)](../ar-EG/README.md) | [العربية (المغرب)](../ar-MA/README.md) | [Български](../bg-BG/README.md) | [বাংলা](../bn-BD/README.md) | [Bosanski](../bs-BA/README.md) | [Deutsch](../de-DE/README.md) | [Ελληνικά](../el-GR/README.md) | [فارسی](../fa-IR/README.md) | [Filipino](../fil-PH/README.md) | [Français](../fr-FR/README.md) | [Français (Maroc)](../fr-MA/README.md) | [Français (Sénégal)](../fr-SN/README.md) | [Hausa](../ha-NG/README.md) | [עברית](../he-IL/README.md) | [Hrvatski](../hr-HR/README.md) | [Bahasa Indonesia](../id-ID/README.md) | [Igbo](../ig-NG/README.md) | [Italiano](../it-IT/README.md) | [日本語](../ja-JP/README.md) | [ქართული](../ka-GE/README.md) | [한국어](../ko-KR/README.md) | [Latviešu](../lv-LV/README.md) | [Malagasy](../mg-MG/README.md) | [मराठी](../mr-IN/README.md) | [Bahasa Melayu](../ms-MY/README.md) | [Nederlands](../nl-NL/README.md) | [Polski](../pl-PL/README.md) | [Português (Brasil)](../pt-BR/README.md) | [Português (Portugal)](../pt-PT/README.md) | [Русский](../ru-RU/README.md) | [Kinyarwanda](../rw-RW/README.md) | [Soomaali](../so-SO/README.md) | [Српски](../sr-RS/README.md) | [Svenska](../sv-SE/README.md) | [Kiswahili](../sw-KE/README.md) | [தமிழ்](../ta-IN/README.md) | [తెలుగు](../te-IN/README.md) | [ไทย](../th-TH/README.md) | [Türkçe](../tr-TR/README.md) | [Українська](../uk-UA/README.md) | [اردو](../ur-PK/README.md) | [Tiếng Việt](../vi-VN/README.md) | [isiXhosa](../xh-ZA/README.md) | [Yorùbá](../yo-NG/README.md) | [繁體中文](../zh-TW/README.md) | [isiZulu](../zu-ZA/README.md)
@@ -133,6 +133,7 @@ php /path/to/cacti/plugins/hpcsched/cli/hpcsched.php sync-maint [--dry-run | --a
 | 组件 | 目标 |
 |---|---|
 | Cacti | 1.2.31 或更高版本（`compat = 1.2.31`），无需核心补丁 |
+| 数据库 | MariaDB。MySQL 需要高于 1.2.31 的 Cacti 版本 |
 | PHP | 8.2 或更高版本；入口文件在 8.0 上保持可解析，并在 8.1 上拒绝激活，以便不受支持的运行时收到明确的拒绝提示而非损坏 Cacti 界面 |
 | Slurm | 25.05、25.11 和 26.05（[ADR 0013](../../decisions/0013-three-latest-slurm-releases.md)）；每次变更都会在 CI 中针对六节点容器集群测试 26.05.5，在 `main` 分支、每周及按需测试 25.11.8，25.05 仅针对测试夹具测试。客户端命令默认使用数据解析器 `v0.0.43`（可选择 `v0.0.44` 和 `v0.0.45`）；`slurmrestd` 集群会自动发现守护进程提供的最新解析器 |
 | Thold、Maint | 无需修改 Thold；`sync-maint` 通过插件自有的关联表（`plugin_hpcsched_maint_link`）与 Cacti Maint 的 `plugin_maint_schedules` 和 `plugin_maint_hosts` 表集成 |

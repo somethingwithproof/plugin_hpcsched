@@ -62,7 +62,7 @@ final class MaintRepository {
 	 * @phpstan-impure
 	 */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
+		return TransactionStateRepository::active($this->connection);
 	}
 
 	/** Never change isolation or end a transaction held by the caller. */

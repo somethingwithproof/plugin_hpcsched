@@ -165,7 +165,14 @@ if (!function_exists('db_fetch_cell_prepared')) {
 	function db_fetch_cell_prepared($sql, $params = [], $col_name = '', $log = true, $db_conn = false, $log_function = null) {
 		if (str_contains($sql, '@@in_transaction')) {
 			if ($GLOBALS['__hpcsched_in_tx'] !== []) {
-				$GLOBALS['__hpcsched_tx_open'] = (bool) array_shift($GLOBALS['__hpcsched_in_tx']);
+				$answer = array_shift($GLOBALS['__hpcsched_in_tx']);
+
+				// MySQL refuses the query.
+				if (!is_numeric($answer) && $answer !== true) {
+					return $answer;
+				}
+
+				$GLOBALS['__hpcsched_tx_open'] = (bool) $answer;
 			}
 
 			return (int) $GLOBALS['__hpcsched_tx_open'];
