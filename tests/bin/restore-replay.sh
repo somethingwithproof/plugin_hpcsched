@@ -56,7 +56,7 @@ poll() {
 	for _ in $(seq 1 120); do
 		busy=0
 		for f in /proc/[0-9]*/cmdline; do
-			case $(tr '\0' ' ' < "$f" 2> /dev/null) in
+			case $(tr '\0' ' ' 2> /dev/null < "$f") in
 				*poller_*.php* | *cmd.php* | *script_server.php*) busy=1 ;;
 			esac
 		done
