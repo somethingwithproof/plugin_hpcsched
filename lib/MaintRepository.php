@@ -63,14 +63,14 @@ final class MaintRepository {
 	 * @phpstan-impure
 	 */
 	private function inTransaction(): bool {
-		return TransactionStateRepository::active($this->connection);
+		return TransactionStateRepository::held($this->connection);
 	}
 
 	/** Never change isolation or end a transaction held by the caller. */
 	private function beginTransaction(): bool {
-		return !$this->inTransaction()
+		return !TransactionStateRepository::active($this->connection)
 			&& db_execute_prepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', [], false, $this->connection)
-			&& db_begin_transaction($this->connection);
+			&& TransactionStateRepository::begin($this->connection);
 	}
 
 	/**
@@ -194,7 +194,7 @@ final class MaintRepository {
 
 		$row = Row::one(db_fetch_row_prepared(
 			'SELECT * FROM plugin_hpcsched_cluster WHERE id = ? FOR UPDATE',
-			[$action->clusterId], true, $this->connection,
+			[$action->clusterId], false, $this->connection,
 		));
 		$cluster = $row === null ? null : Cluster::fromRow($row);
 
@@ -226,7 +226,7 @@ final class MaintRepository {
 			$params[] = $action->hostId;
 		}
 
-		return Row::count(db_fetch_cell_prepared($sql . ' FOR UPDATE', $params, '', true, $this->connection)) === 1;
+		return Row::count(db_fetch_cell_prepared($sql . ' FOR UPDATE', $params, '', false, $this->connection)) === 1;
 	}
 
 	/**
@@ -512,8 +512,8 @@ final class MaintRepository {
 		return false;
 	}
 
-	/** Cacti 1.2.31 checks the default transaction even for a supplied PDO. */
+	/** Commit the transaction from beginTransaction(). */
 	private function commit(): bool {
-		return $this->inTransaction() && ($this->connection === false ? db_commit_transaction() : $this->connection->commit());
+		return TransactionStateRepository::commit($this->connection);
 	}
 }
