@@ -208,8 +208,8 @@ final class ClusterRepository {
 		} catch (DatabaseError) {
 			return 0;
 		} finally {
-			if (!$committed && $this->inTransaction()) {
-				db_rollback_transaction($this->connection);
+			if (!$committed) {
+				TransactionStateRepository::rollback($this->connection);
 			}
 		}
 	}
@@ -252,7 +252,7 @@ final class ClusterRepository {
 			return true;
 		}
 
-		db_rollback_transaction($this->connection);
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}

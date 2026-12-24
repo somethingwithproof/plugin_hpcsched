@@ -168,10 +168,10 @@ it('does not write if the database rolled back the reads before confirmation', f
 	$GLOBALS['__hpcsched_db_rows']['FROM plugin_hpcsched_node_map'][1]['stale_identity'] = $stale;
 	$plan = $this->repo->mapNodes(1, 60);
 	$GLOBALS['__hpcsched_db_exec'] = [];
-	$GLOBALS['__hpcsched_in_tx']   = [0, 0];
+	$GLOBALS['__hpcsched_in_tx']   = [0];
 
 	expect(fn () => $this->repo->mapNodes(1, 60, $plan->id))->toThrow(DatabaseError::class)
-		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'BEGIN']);
+		->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'BEGIN', 'ROLLBACK']);
 })->with([0, 1]);
 
 it('keeps the saved spelling and confirms unrelated pairs after a database name collision', function () {

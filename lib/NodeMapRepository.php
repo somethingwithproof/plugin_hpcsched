@@ -374,8 +374,8 @@ final class NodeMapRepository {
 
 			return $plan;
 		} finally {
-			if (!$committed && $this->inTransaction()) {
-				db_rollback_transaction($this->connection);
+			if (!$committed) {
+				TransactionStateRepository::rollback($this->connection);
 			}
 		}
 	}

@@ -50,7 +50,8 @@ final class MaintRepository {
 		} catch (DatabaseError) {
 			return null;
 		} finally {
-			$complete = $this->inTransaction() && db_rollback_transaction($this->connection);
+			$complete = $this->inTransaction();
+			TransactionStateRepository::rollback($this->connection);
 		}
 
 		return $complete ? $plan : null;
@@ -94,8 +95,8 @@ final class MaintRepository {
 		} catch (DatabaseError) {
 			return false;
 		} finally {
-			if (!$ready && $this->inTransaction()) {
-				db_rollback_transaction($this->connection);
+			if (!$ready) {
+				TransactionStateRepository::rollback($this->connection);
 			}
 		}
 
@@ -373,9 +374,7 @@ final class MaintRepository {
 			return $scheduleId;
 		}
 
-		if ($this->inTransaction()) {
-			db_rollback_transaction($this->connection);
-		}
+		TransactionStateRepository::rollback($this->connection);
 
 		return 0;
 	}
@@ -411,12 +410,14 @@ final class MaintRepository {
 		);
 
 		if (!$this->inTransaction()) {
+			TransactionStateRepository::rollback($this->connection);
+
 			return false;
 		}
 
 		$changed = is_array($rows) && count($rows) === 1 ? ($rows[0]['changed'] ?? null) : null;
 		if (!in_array($changed, [1, '1'], true)) {
-			return db_rollback_transaction($this->connection) && in_array($changed, [0, '0'], true);
+			return TransactionStateRepository::rollback($this->connection) && in_array($changed, [0, '0'], true);
 		}
 
 		$ok = db_execute_prepared(
@@ -448,9 +449,7 @@ final class MaintRepository {
 			return true;
 		}
 
-		if ($this->inTransaction()) {
-			db_rollback_transaction($this->connection);
-		}
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}
@@ -508,9 +507,7 @@ final class MaintRepository {
 			return true;
 		}
 
-		if ($this->inTransaction()) {
-			db_rollback_transaction($this->connection);
-		}
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}

@@ -91,9 +91,7 @@ final class SnapshotRepository {
 			return true;
 		}
 
-		if ($this->inTransaction()) {
-			db_rollback_transaction($this->connection);
-		}
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}

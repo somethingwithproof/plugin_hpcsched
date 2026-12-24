@@ -102,6 +102,10 @@ if (!function_exists('db_execute_prepared')) {
 	function db_execute_prepared($sql, $params = [], $log = true, $db_conn = false, $log_function = null) {
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => $sql, 'params' => $params];
 
+		if ($sql === 'ROLLBACK') {
+			$GLOBALS['__hpcsched_tx_open'] = false;
+		}
+
 		foreach ($GLOBALS['__hpcsched_db_fail'] ?? [] as $needle) {
 			if (str_contains($sql, $needle)) {
 				return false;
