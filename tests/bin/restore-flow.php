@@ -118,6 +118,18 @@ function restore_inventory($cluster, $host) {
 	);
 }
 
+/** The content hash of each RRD file of the device; the poller recreates a missing file, so names prove nothing. */
+function restore_rrd_hashes($host) {
+	$hashes = array();
+
+	foreach (db_fetch_assoc_prepared('SELECT id FROM data_local WHERE host_id = ? ORDER BY id', array($host)) as $row) {
+		$path = get_data_source_path((int) $row['id'], true);
+		$hashes[basename($path)] = is_file($path) ? hash_file('sha256', $path) : '';
+	}
+
+	return $hashes;
+}
+
 /** RRD files of the device that hold an update made at or after $since. */
 function restore_written($host, $since) {
 	$written = 0;
@@ -164,7 +176,7 @@ switch ($step) {
 		$inventory = restore_inventory($cluster, $host);
 		restore_expect(count($inventory['graphs']) === 16 && restore_written($host, (int) $state['started']) === 16, 'the poll before the backup wrote all 16 RRD files');
 		restore_expect(restore_pending($host) === '63', 'the device answers 63 pending jobs before the backup');
-		restore_state(array('inventory' => $inventory));
+		restore_state(array('inventory' => $inventory, 'rrd_hashes' => restore_rrd_hashes($host)));
 
 		break;
 	case 'drift':
@@ -186,11 +198,14 @@ switch ($step) {
 			restore_expect($inventory[$name] === $expected, "the restore brought back $name exactly");
 		}
 
+		restore_expect(count($state['rrd_hashes']) > 0 && restore_rrd_hashes($host) === $state['rrd_hashes'], 'the restore brought back the content of every RRD file');
+
 		restore_expect((new \Somethingwithproof\Hpcsched\Schema(false))->isCurrent(), 'the restored plugin schema is current');
 		restore_expect(restore_pending($host) === '63', 'the restored device answers 63 pending jobs');
 
+		$before = (int) db_fetch_cell_prepared("SELECT observed_at FROM plugin_hpcsched_section WHERE cluster_id = ? AND section = 'jobs'", array($cluster));
 		list($outcome, $observed) = restore_collect($cluster);
-		restore_expect($outcome === 'completed' && $observed >= time() - 60, 'the reader resumed on the restored cluster');
+		restore_expect($outcome === 'completed' && $before > 0 && $observed > $before, 'the reader resumed on the restored cluster');
 		restore_state(array('restored' => time()));
 
 		break;
