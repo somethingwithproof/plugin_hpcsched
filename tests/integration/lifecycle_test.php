@@ -453,6 +453,7 @@ it('serves unknown, never zero or healthy, during a failure, and recovers once i
 		// REQ-FAIL-003: every count is unknown or, where the failure kept
 		// the last snapshot, still the last count; none reads as zero.
 		expect($before['outcome'])->toBe('completed', $scenario)
+			->and($before['health'])->not->toBe('fail', $scenario)
 			->and($before['values']['nodes_total'])->toBeGreaterThan(0, $scenario)
 			->and($during['outcome'])->toBe('failed', $scenario)
 			->and($during['error'])->toBe($error, $scenario)
