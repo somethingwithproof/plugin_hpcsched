@@ -118,25 +118,26 @@ jobs:
         path: cacti/plugins/hpcsched
 
     # The alert acceptance flow runs on one PHP version to avoid multiplying
-    # its poller cycles across the full compatibility matrix. Cacti 1.2.31
-    # gets the current releases, Thold v2.1 and Maint v2.0.1; 1.2.x gets the
-    # older versions the plugin was written against.
+    # its poller cycles across the full compatibility matrix. The MariaDB job
+    # gets the current releases, Thold v2.1 and Maint v2.0.1; the MySQL job
+    # gets the older versions the plugin was written against. Not on Cacti
+    # 1.2.31: its SNMP agent looks for Maint's functions where Maint 1 had them.
     - name: Checkout Thold for alert acceptance
-      if: matrix.php == '8.4'
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         repository: Cacti/plugin_thold
-        ref: ${{ matrix.cacti == '1.2.x' && 'dc76952ee52e8b4877b2d5b830caab1f7c43dde9' || '0f48c8b9ffcf91e1a852c5b689c691b9db62845f' }}
+        ref: ${{ matrix.database == 'mysql' && 'dc76952ee52e8b4877b2d5b830caab1f7c43dde9' || '0f48c8b9ffcf91e1a852c5b689c691b9db62845f' }}
         path: cacti/plugins/thold
 
     - name: Checkout Maint for alert acceptance
-      if: matrix.php == '8.4'
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         repository: Cacti/plugin_maint
-        ref: ${{ matrix.cacti == '1.2.x' && 'cd62de9cc323a4f5a8ac80a8d9dda3c7fa16c470' || '3bdafd661c335ad7bfd410695fcece4bcde3e196' }}
+        ref: ${{ matrix.database == 'mysql' && 'cd62de9cc323a4f5a8ac80a8d9dda3c7fa16c470' || '3bdafd661c335ad7bfd410695fcece4bcde3e196' }}
         path: cacti/plugins/maint
 
     - name: Install PHP ${{ matrix.php }}
@@ -289,7 +290,7 @@ jobs:
       working-directory: cacti
       env:
         HPCSCHED_TEST_DATABASE: disposable
-        HPCSCHED_KEEP_FLOW_DEVICE: ${{ matrix.php == '8.4' && 'yes' || 'no' }}
+        HPCSCHED_KEEP_FLOW_DEVICE: ${{ matrix.php == '8.4' && matrix.cacti == '1.2.x' && 'yes' || 'no' }}
       run: |
         touch log/cacti.log
         before=$(wc -l < log/cacti.log)
@@ -299,7 +300,7 @@ jobs:
         cat "$RUNNER_TEMP/cacti-before-device-flow.log" > log/cacti.log
 
     - name: Verify Thold and Maint alert acceptance
-      if: matrix.php == '8.4'
+      if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
       working-directory: cacti
       env:
         HPCSCHED_TEST_DATABASE: disposable
