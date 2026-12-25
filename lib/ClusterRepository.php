@@ -177,7 +177,7 @@ final class ClusterRepository {
 
 		// Hold the cluster and the exact approvals that the edit would
 		// withdraw until commit. A normal edit joins no compute devices.
-		if (!db_begin_transaction($this->connection)) {
+		if (!TransactionStateRepository::begin($this->connection)) {
 			return 0;
 		}
 
@@ -202,21 +202,21 @@ final class ClusterRepository {
 				return 0;
 			}
 
-			$committed = $this->connection === false ? db_commit_transaction() : $this->connection->commit();
+			$committed = TransactionStateRepository::commit($this->connection);
 
 			return $committed ? $input->id : 0;
 		} catch (DatabaseError) {
 			return 0;
 		} finally {
-			if (!$committed && $this->inTransaction()) {
-				db_rollback_transaction($this->connection);
+			if (!$committed) {
+				TransactionStateRepository::rollback($this->connection);
 			}
 		}
 	}
 
 	/** @phpstan-impure */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
+		return TransactionStateRepository::held($this->connection);
 	}
 
 	/**
@@ -237,7 +237,7 @@ final class ClusterRepository {
 	 * @return bool
 	 */
 	public function delete(int $id): bool {
-		if (!db_begin_transaction($this->connection)) {
+		if (!TransactionStateRepository::begin($this->connection)) {
 			return false;
 		}
 
@@ -245,14 +245,14 @@ final class ClusterRepository {
 
 		foreach (array_merge(self::SNAPSHOT_TABLES, ['plugin_hpcsched_cluster']) as $table) {
 			$column = $table === 'plugin_hpcsched_cluster' ? 'id' : 'cluster_id';
-			$ok     = $ok && db_execute_prepared("DELETE FROM $table WHERE $column = ?", [$id], true, $this->connection) !== false;
+			$ok     = $ok && TransactionStateRepository::write("DELETE FROM $table WHERE $column = ?", [$id], $this->connection);
 		}
 
-		if ($ok && db_commit_transaction($this->connection)) {
+		if ($ok && TransactionStateRepository::commit($this->connection)) {
 			return true;
 		}
 
-		db_rollback_transaction($this->connection);
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}

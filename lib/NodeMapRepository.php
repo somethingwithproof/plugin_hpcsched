@@ -253,7 +253,7 @@ final class NodeMapRepository {
 		$isolation = $confirm === null ? 'REPEATABLE READ' : 'SERIALIZABLE';
 
 		if (!db_execute_prepared("SET TRANSACTION ISOLATION LEVEL $isolation", [], true, $this->connection)
-			|| !db_begin_transaction($this->connection)) {
+			|| !TransactionStateRepository::begin($this->connection)) {
 			throw new DatabaseError('Cannot start node mapping transaction.');
 		}
 
@@ -363,10 +363,9 @@ final class NodeMapRepository {
 				}
 			}
 
-			// Cacti 1.2.31 checks the default connection even when passed a PDO.
 			$committed = $this->inTransaction()
 				&& ClusterValues::usable($cluster, $sections, Section::Nodes, new FreshnessEvaluator($this->clock), $pollerInterval)
-				&& ($this->connection === false ? db_commit_transaction() : $this->connection->commit());
+				&& TransactionStateRepository::commit($this->connection);
 
 			if (!$committed) {
 				throw new DatabaseError('Cannot commit the node mappings. Preview again.');
@@ -374,8 +373,8 @@ final class NodeMapRepository {
 
 			return $plan;
 		} finally {
-			if (!$committed && $this->inTransaction()) {
-				db_rollback_transaction($this->connection);
+			if (!$committed) {
+				TransactionStateRepository::rollback($this->connection);
 			}
 		}
 	}
@@ -386,7 +385,7 @@ final class NodeMapRepository {
 	 * @phpstan-impure
 	 */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', true, $this->connection) === 1;
+		return TransactionStateRepository::held($this->connection);
 	}
 
 	/**

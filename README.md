@@ -131,6 +131,7 @@ Out of scope: any scheduler write path (submit, cancel, hold, drain, resume), a 
 | Component | Target |
 |---|---|
 | Cacti | 1.2.31 or later (`compat = 1.2.31`), no core patches |
+| Database | MariaDB. MySQL needs a Cacti release newer than 1.2.31 |
 | PHP | 8.2 or later; entry points stay parseable on 8.0 and refuse activation on 8.1 so an unsupported runtime gets a refusal instead of a broken Cacti UI |
 | Slurm | 25.05, 25.11, and 26.05 ([ADR 0013](docs/decisions/0013-three-latest-slurm-releases.md)); 26.05.5 is tested in CI on every change against a six-node container cluster, 25.11.8 on `main`, weekly, and on request, and 25.05 against fixtures only. Client commands default to data parser `v0.0.43` (with `v0.0.44` and `v0.0.45` selectable); `slurmrestd` clusters discover the newest parser the daemon serves |
 | Thold, Maint | No Thold changes required; `sync-maint` integrates with Cacti Maint's `plugin_maint_schedules` and `plugin_maint_hosts` tables using a plugin-owned link table (`plugin_hpcsched_maint_link`) |

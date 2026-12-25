@@ -100,7 +100,31 @@ function hpcsched_test_rows(string $sql): mixed {
 
 if (!function_exists('db_execute_prepared')) {
 	function db_execute_prepared($sql, $params = [], $log = true, $db_conn = false, $log_function = null) {
+		$GLOBALS['__hpcsched_db_log'] = $log;
+
+		// The savepoint that marks a transaction is not one of its statements.
+		if ($sql === 'SAVEPOINT plugin_hpcsched_tx') {
+			return true;
+		}
+
+		if ($sql === 'RELEASE SAVEPOINT plugin_hpcsched_tx') {
+			if ($GLOBALS['__hpcsched_in_tx'] !== []) {
+				$GLOBALS['__hpcsched_tx_open'] = (bool) array_shift($GLOBALS['__hpcsched_in_tx']);
+			}
+
+			return $GLOBALS['__hpcsched_tx_open'];
+		}
+
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => $sql, 'params' => $params];
+
+		// Outside a transaction a savepoint is gone as soon as it is set.
+		if ($sql === 'RELEASE SAVEPOINT plugin_hpcsched_state') {
+			return $GLOBALS['__hpcsched_tx_open'];
+		}
+
+		if ($sql === 'ROLLBACK') {
+			$GLOBALS['__hpcsched_tx_open'] = false;
+		}
 
 		foreach ($GLOBALS['__hpcsched_db_fail'] ?? [] as $needle) {
 			if (str_contains($sql, $needle)) {
@@ -133,10 +157,22 @@ if (!function_exists('db_fetch_row_prepared')) {
 }
 
 // Transactions are recorded as BEGIN, COMMIT, and ROLLBACK statements.
-// Explicit @@in_transaction answers can simulate a deadlock ending
+// Explicit answers in $GLOBALS['__hpcsched_in_tx'] can simulate a deadlock ending
 // a transaction before commit. Otherwise follow the transaction calls.
 $GLOBALS['__hpcsched_tx_open'] = false;
 $GLOBALS['__hpcsched_in_tx'] = [];
+
+if (!function_exists('db_check_reconnect')) {
+	function db_check_reconnect($db_conn = false, $log = true) {
+		return true;
+	}
+}
+
+if (!function_exists('db_error')) {
+	function db_error() {
+		return 'DB Exec Failed!, Error 1213: Deadlock found';
+	}
+}
 
 if (!function_exists('db_begin_transaction')) {
 	function db_begin_transaction($db_conn = false) {
@@ -165,7 +201,14 @@ if (!function_exists('db_fetch_cell_prepared')) {
 	function db_fetch_cell_prepared($sql, $params = [], $col_name = '', $log = true, $db_conn = false, $log_function = null) {
 		if (str_contains($sql, '@@in_transaction')) {
 			if ($GLOBALS['__hpcsched_in_tx'] !== []) {
-				$GLOBALS['__hpcsched_tx_open'] = (bool) array_shift($GLOBALS['__hpcsched_in_tx']);
+				$answer = array_shift($GLOBALS['__hpcsched_in_tx']);
+
+				// MySQL refuses the query.
+				if (!is_numeric($answer) && $answer !== true) {
+					return $answer;
+				}
+
+				$GLOBALS['__hpcsched_tx_open'] = (bool) $answer;
 			}
 
 			return (int) $GLOBALS['__hpcsched_tx_open'];

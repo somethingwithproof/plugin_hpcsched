@@ -195,11 +195,11 @@ describe('device permissions (REQ-SEC-001, REQ-SEC-002)', function () {
 			'SELECT m.host_id AS mapped_host_id' => $failure === 'read' ? false : [['mapped_host_id' => 40]],
 		] + $GLOBALS['__hpcsched_db_rows'];
 		$GLOBALS['__hpcsched_db_exec'] = [];
-		$GLOBALS['__hpcsched_in_tx'] = $failure === 'transaction' ? [0, 0] : [];
+		$GLOBALS['__hpcsched_in_tx'] = $failure === 'transaction' ? [0] : [];
 
 		try {
 			expect($repo->save($input, hpcsched_access(20, 40)))->toBe(0)
-				->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe($failure === 'read' ? ['BEGIN', 'ROLLBACK'] : ['BEGIN']);
+				->and(array_column($GLOBALS['__hpcsched_db_exec'], 'sql'))->toBe(['BEGIN', 'ROLLBACK']);
 		} finally {
 			$GLOBALS['__hpcsched_in_tx'] = [];
 		}

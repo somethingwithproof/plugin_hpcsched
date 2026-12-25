@@ -57,7 +57,7 @@ final class SnapshotRepository {
 	 * @return bool
 	 */
 	public function apply(int $clusterId, string $holder, int $now, int $interval, Snapshot $snapshot, int $clusterUpdatedAt = 0): bool {
-		if ($clusterUpdatedAt < 0 || !db_begin_transaction($this->connection)) {
+		if ($clusterUpdatedAt < 0 || !TransactionStateRepository::begin($this->connection)) {
 			return false;
 		}
 
@@ -87,13 +87,11 @@ final class SnapshotRepository {
 			$ok = $ok && $this->section($clusterId, $section, $snapshot, $now, $stamps) && $this->inTransaction();
 		}
 
-		if ($ok && db_commit_transaction($this->connection)) {
+		if ($ok && TransactionStateRepository::commit($this->connection)) {
 			return true;
 		}
 
-		if ($this->inTransaction()) {
-			db_rollback_transaction($this->connection);
-		}
+		TransactionStateRepository::rollback($this->connection);
 
 		return false;
 	}
@@ -263,6 +261,6 @@ final class SnapshotRepository {
 	 * transaction so Cacti cannot retry a write after the locks are gone.
 	 */
 	private function inTransaction(): bool {
-		return (int) db_fetch_cell_prepared('SELECT @@in_transaction', [], '', false, $this->connection) === 1;
+		return TransactionStateRepository::held($this->connection);
 	}
 }
