@@ -38,6 +38,7 @@ CLIENT=$(command -v mariadb || command -v mysql) || exit 2
 HPCSCHED_RESTORE_DIR=$(mktemp -d) || exit 2
 export HPCSCHED_RESTORE_DIR
 trap 'find "$HPCSCHED_RESTORE_DIR" -delete' EXIT
+trap 'exit 1' HUP INT TERM
 ROOT=$(pwd -P)
 fail=0
 
@@ -59,7 +60,7 @@ poll() {
 		busy=0
 		for f in /proc/[0-9]*/cmdline; do
 			case $(tr '\0' ' ' 2> /dev/null < "$f") in
-				*"$ROOT"/*poller_*.php* | *"$ROOT"/cmd.php* | *"$ROOT"/script_server.php*) busy=1 ;;
+				*" $ROOT"/*poller_*.php* | *" $ROOT"/cmd.php* | *" $ROOT"/script_server.php*) busy=1 ;;
 			esac
 		done
 		[ "$busy" -eq 0 ] && return 0
