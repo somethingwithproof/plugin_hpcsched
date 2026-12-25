@@ -153,6 +153,18 @@ alert_poll($pendingThreshold, static fn (): bool => (float) db_fetch_cell_prepar
 alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Maint suppresses the next pending alert for the scheduled device');
 $lastRead = (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]);
 alert_expect($lastRead >= 120, 'the pending data source continues updating during Maint');
+
+// The reader stops during the same window: age keeps rising in Thold, with no
+// notification. It resumes before the window ends, so the age alert below is
+// the first one.
+$ageRead = static fn (): float => (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$ageThreshold]);
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time() - 900, time() - 900, time() - 900, $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $ageRead() >= 900);
+alert_expect($ageRead() >= 900, 'the age data source keeps rising during Maint while the reader is stopped');
+alert_expect($noticeCount($ageThreshold, $notifyAlert) === 0, 'Maint suppresses the age alert for the scheduled device');
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $ageRead() < 300);
+alert_expect($ageRead() < 300, 'the age data source falls again when collection resumes during Maint');
 db_execute('DELETE FROM plugin_maint_hosts WHERE schedule = ' . $scheduleId);
 db_execute('DELETE FROM plugin_maint_schedules WHERE id = ' . $scheduleId);
 
