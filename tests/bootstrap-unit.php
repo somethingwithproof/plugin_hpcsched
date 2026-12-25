@@ -117,6 +117,11 @@ if (!function_exists('db_execute_prepared')) {
 
 		$GLOBALS['__hpcsched_db_exec'][] = ['sql' => $sql, 'params' => $params];
 
+		// Outside a transaction a savepoint is gone as soon as it is set.
+		if ($sql === 'RELEASE SAVEPOINT plugin_hpcsched_state') {
+			return $GLOBALS['__hpcsched_tx_open'];
+		}
+
 		if ($sql === 'ROLLBACK') {
 			$GLOBALS['__hpcsched_tx_open'] = false;
 		}

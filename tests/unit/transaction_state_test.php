@@ -66,12 +66,23 @@ it('rolls back in SQL, and through Cacti only when that fails', function () {
 		->and(hpcsched_state_sql())->toBe(['ROLLBACK', 'ROLLBACK', 'ROLLBACK']);
 });
 
-it('sees a transaction of the caller on MariaDB and on MySQL', function (mixed $refused) {
-	$GLOBALS['__hpcsched_in_tx'] = [1, 0, $refused];
+it('sees a transaction of the caller on MariaDB', function () {
+	$GLOBALS['__hpcsched_in_tx'] = [1, 0];
 
 	expect(TransactionStateRepository::active(false))->toBeTrue()
 		->and(TransactionStateRepository::active(false))->toBeFalse()
-		->and(hpcsched_state_sql())->toBe([])
-		->and(TransactionStateRepository::active(false))->toBeTrue()
-		->and(hpcsched_state_sql())->toBe(['SAVEPOINT plugin_hpcsched_state', 'RELEASE SAVEPOINT plugin_hpcsched_state']);
+		->and(hpcsched_state_sql())->toBe([]);
+});
+
+it('sees a transaction of the caller on MySQL, which refuses the query', function (mixed $refused) {
+	$GLOBALS['__hpcsched_tx_open'] = false;
+	$GLOBALS['__hpcsched_in_tx']   = [$refused];
+	expect(TransactionStateRepository::active(false))->toBeFalse();
+
+	db_begin_transaction();
+	$GLOBALS['__hpcsched_in_tx'] = [$refused];
+	expect(TransactionStateRepository::active(false))->toBeTrue()
+		->and(array_slice(hpcsched_state_sql(), -2))->toBe(['SAVEPOINT plugin_hpcsched_state', 'RELEASE SAVEPOINT plugin_hpcsched_state']);
+
+	db_rollback_transaction();
 })->with(['null' => [null], 'false' => [false], 'empty' => ['']]);
