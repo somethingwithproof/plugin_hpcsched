@@ -161,6 +161,7 @@ $ageRead = static fn (): float => (float) db_fetch_cell_prepared('SELECT lastrea
 db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time() - 900, time() - 900, time() - 900, $clusterId]);
 alert_poll($ageThreshold, static fn (): bool => $ageRead() >= 900);
 alert_expect($ageRead() >= 900, 'the age data source keeps rising during Maint while the reader is stopped');
+alert_expect((int) db_fetch_cell_prepared('SELECT thold_alert FROM thold_data WHERE id = ?', [$ageThreshold]) !== 0, 'Thold sees the age breach during Maint');
 alert_expect($noticeCount($ageThreshold, $notifyAlert) === 0, 'Maint suppresses the age alert for the scheduled device');
 db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
 alert_poll($ageThreshold, static fn (): bool => $ageRead() < 300);
