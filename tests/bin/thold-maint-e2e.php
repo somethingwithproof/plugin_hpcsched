@@ -171,7 +171,9 @@ alert_expect($noticeCount($ageThreshold, $notifyRestore) === 1, 'Thold recovers 
 use Somethingwithproof\Hpcsched as Hpc;
 
 require_once($config['base_path'] . '/plugins/hpcsched/setup.php');
-require_once($config['base_path'] . '/plugins/maint/functions.php');
+// Maint 2 moved its functions to includes/.
+$maintDir = $config['base_path'] . '/plugins/maint/';
+require_once($maintDir . (is_file($maintDir . 'includes/functions.php') ? 'includes/functions.php' : 'functions.php'));
 hpcsched_boot();
 
 function alert_insert(string $sql, array $params): int {

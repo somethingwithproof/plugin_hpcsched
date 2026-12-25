@@ -117,16 +117,18 @@ jobs:
         persist-credentials: false
         path: cacti/plugins/hpcsched
 
-    # The alert acceptance flow runs once per PR against one supported
-    # Cacti/PHP combination to avoid multiplying its poller cycles across
-    # the full compatibility matrix.
+    # The alert acceptance flow runs on one PHP version to avoid multiplying
+    # its poller cycles across the full compatibility matrix. The MariaDB job
+    # gets the current releases, Thold v2.1 and Maint v2.0.1; the MySQL job
+    # gets the older versions the plugin was written against. Not on Cacti
+    # 1.2.31: its SNMP agent looks for Maint's functions where Maint 1 had them.
     - name: Checkout Thold for alert acceptance
       if: matrix.php == '8.4' && matrix.cacti == '1.2.x'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         repository: Cacti/plugin_thold
-        ref: dc76952ee52e8b4877b2d5b830caab1f7c43dde9
+        ref: ${{ matrix.database == 'mysql' && 'dc76952ee52e8b4877b2d5b830caab1f7c43dde9' || '0f48c8b9ffcf91e1a852c5b689c691b9db62845f' }}
         path: cacti/plugins/thold
 
     - name: Checkout Maint for alert acceptance
@@ -135,7 +137,7 @@ jobs:
       with:
         persist-credentials: false
         repository: Cacti/plugin_maint
-        ref: cd62de9cc323a4f5a8ac80a8d9dda3c7fa16c470
+        ref: ${{ matrix.database == 'mysql' && 'cd62de9cc323a4f5a8ac80a8d9dda3c7fa16c470' || '3bdafd661c335ad7bfd410695fcece4bcde3e196' }}
         path: cacti/plugins/maint
 
     - name: Install PHP ${{ matrix.php }}
