@@ -431,6 +431,51 @@ it('reads slurmrestd on loopback, records a group-readable token, and keeps data
 		->and($r['token_found'])->toBeFalse();
 });
 
+it('serves unknown, never zero or healthy, during a failure, and recovers once its cause is fixed', function () {
+	lifecycle('install');
+
+	$r        = lifecycle('reader_failures')['result'];
+	$expected = [
+		'unreachable'   => 'unreachable',
+		'slow'          => 'timeout',
+		'overloaded'    => 'rate_limited',
+		'permissions'   => 'access',
+		'expired'       => 'credential',
+		'write'         => 'failed',
+		'slurm_upgrade' => 'config',
+	];
+
+	expect(array_keys($r))->toBe(array_keys($expected));
+
+	foreach ($expected as $scenario => $error) {
+		['before' => $before, 'during' => $during, 'after' => $after] = $r[$scenario];
+
+		// REQ-FAIL-003: every count is unknown or, where the failure kept
+		// the last snapshot, still the last count; none reads as zero.
+		expect($before['outcome'])->toBe('completed', $scenario)
+			->and($before['values']['nodes_total'])->toBeGreaterThan(0, $scenario)
+			->and($during['outcome'])->toBe('failed', $scenario)
+			->and($during['error'])->toBe($error, $scenario)
+			->and($during['health'])->toBe('fail', $scenario)
+			->and($during['age'])->toBe(60, $scenario)
+			->and($during['leases'])->toBe(0, $scenario)
+			->and($during['nodes'])->toBe($before['nodes'], $scenario)
+			->and($during['values'])->toBe($scenario === 'write' ? $before['values'] : array_fill_keys(array_keys($before['values']), null), $scenario);
+
+		// REQ-FAIL-004: the next run after the fix needs nothing else.
+		expect($after['outcome'])->toBe('completed', $scenario)
+			->and($after['error'])->toBe('', $scenario)
+			->and($after['health'])->toBe($before['health'], $scenario)
+			->and($after['age'])->toBe(0, $scenario)
+			->and($after['values'])->toBe($before['values'], $scenario);
+	}
+
+	expect($r['expired']['during']['expired'])->toBeTrue()
+		->and($r['expired']['after']['expired'])->toBeFalse()
+		->and($r['slurm_upgrade']['before']['release'])->toStartWith('25.05')
+		->and($r['slurm_upgrade']['after']['release'])->toStartWith('26.05');
+});
+
 it('exits at once when a reader for the cluster already runs', function () {
 	lifecycle('install');
 	lifecycle('enable');

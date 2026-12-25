@@ -121,6 +121,12 @@ while (time() < $deadline) {
 		$section = null;
 	}
 
+	// Refuses a token past its expiry, and is otherwise the ok scenario.
+	if ($scenario === 'expiry') {
+		$claims   = json_decode((string) base64_decode(strtr(explode('.', $token)[1] ?? '', '-_', '+/')), true);
+		$scenario = (int) ($claims['exp'] ?? 0) > time() ? 'ok' : 'unauth';
+	}
+
 	file_put_contents($logFile, json_encode(['method' => $method, 'target' => $target, 'token' => $token !== '', 'token_sha' => hash('sha256', $token)]) . "\n", FILE_APPEND);
 
 	if ($method !== 'GET' || $section === null) {
