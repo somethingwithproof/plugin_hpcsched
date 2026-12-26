@@ -153,6 +153,21 @@ alert_poll($pendingThreshold, static fn (): bool => (float) db_fetch_cell_prepar
 alert_expect($noticeCount($pendingThreshold, $notifyAlert) === 1, 'Maint suppresses the next pending alert for the scheduled device');
 $lastRead = (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$pendingThreshold]);
 alert_expect($lastRead >= 120, 'the pending data source continues updating during Maint');
+
+// The reader stops during the same window: age keeps rising in Thold, with no
+// notification. It resumes before the window ends, so the age alert below is
+// the first one.
+$ageRead = static fn (): float => (float) db_fetch_cell_prepared('SELECT lastread FROM thold_data WHERE id = ?', [$ageThreshold]);
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time() - 900, time() - 900, time() - 900, $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $ageRead() >= 900);
+alert_expect($ageRead() >= 900, 'the age data source keeps rising during Maint while the reader is stopped');
+alert_expect((int) db_fetch_cell_prepared('SELECT thold_alert FROM thold_data WHERE id = ?', [$ageThreshold]) !== 0, 'Thold sees the age breach during Maint');
+alert_expect($noticeCount($ageThreshold, $notifyAlert) === 0, 'Maint suppresses the age alert for the scheduled device');
+db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
+alert_poll($ageThreshold, static fn (): bool => $ageRead() < 300);
+alert_expect($ageRead() < 300, 'the age data source falls again when collection resumes during Maint');
+// Thold logs this return to normal, marked as logging only, but sends nothing.
+$loggedInMaint = $noticeCount($ageThreshold, $notifyRestore);
 db_execute('DELETE FROM plugin_maint_hosts WHERE schedule = ' . $scheduleId);
 db_execute('DELETE FROM plugin_maint_schedules WHERE id = ' . $scheduleId);
 
@@ -163,8 +178,8 @@ db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingeste
 alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyAlert) === 1);
 alert_expect($noticeCount($ageThreshold, $notifyAlert) === 1, 'Thold alerts when the stopped fixture reader ages past its threshold');
 db_execute_prepared("UPDATE plugin_hpcsched_section SET observed_at = ?, ingested_at = ?, attempted_at = ? WHERE cluster_id = ? AND state = 'completed'", [time(), time(), time(), $clusterId]);
-alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === 1);
-alert_expect($noticeCount($ageThreshold, $notifyRestore) === 1, 'Thold recovers when fixture collection resumes');
+alert_poll($ageThreshold, static fn (): bool => $noticeCount($ageThreshold, $notifyRestore) === $loggedInMaint + 1);
+alert_expect($noticeCount($ageThreshold, $notifyRestore) === $loggedInMaint + 1, 'Thold recovers when fixture collection resumes');
 
 // REQ-MAINT-012/013/015. The poller test above uses a cluster device.
 // After its last poll, exercise sync-maint on three actual compute hosts.
