@@ -45,6 +45,7 @@ case "$scenario" in
 	hang) exec sleep 30 ;;
 	flood) exec cat /dev/zero ;;
 	unreachable) echo "squeue: error: Unable to contact slurm controller (connect failure)" >&2; exit 1 ;;
+	denied) echo "slurm_load_jobs error: Access/permission denied" >&2; exit 1 ;;
 	ratelimit) echo "error: Rate limit exceeded, please retry momentarily" >&2; exit 1 ;;
 	parser) echo "error: data_parser plugin v0.0.43 output not supported" >&2; exit 1 ;;
 	stderr-secret) echo "SLURM_JWT=eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjF9.c2ln leaked" >&2; exit 1 ;;

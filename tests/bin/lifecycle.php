@@ -346,6 +346,10 @@ switch ($action) {
 		include($config['base_path'] . '/plugins/hpcsched/tests/bin/reader-flow.php');
 
 		break;
+	case 'reader_failures':
+		include($config['base_path'] . '/plugins/hpcsched/tests/bin/reader-failures.php');
+
+		break;
 	case 'uninstall_unbooted':
 		// What core does on uninstall when hpcsched_boot() refuses: the PHP 8.0
 		// fallback, then core drops whatever is still tracked.
